@@ -1,28 +1,28 @@
 ---
 name: sinaro-development-workflow
-description: Drive a sinaro feature or bug fix from conversation to a GitHub Issue, from an existing Issue to implementation and tests, or from a working branch to a reviewed pull request.
+description: sinaro の機能追加やバグ修正で、会話から GitHub Issue を起票する、既存 Issue をもとに実装とテストを行う、または作業ブランチをレビューして PR を提出する。
 ---
 
-# Sinaro development workflow
+# sinaro の開発ワークフロー
 
-Enter at the stage the user requested. Read the relevant Issue, repository guidance and existing decisions first. Reuse completed work and follow the requested endpoint. Use `gh` for GitHub Issues and PRs.
+依頼された工程から始める。まず関連する Issue、リポジトリの指針、過去の設計判断を確認する。完了済みの作業を引き継ぎ、依頼された工程まで進める。GitHub の Issue と PR の操作には `gh` を使う。
 
-## Shape the Issue
+## 要件を整理して Issue にする
 
-- For an exploratory conversation, inspect the code and existing docs. Use `grilling` when unresolved choices would change behavior, scope or a durable design decision. Bring evidence and suggested answers to the discussion.
-- When asked to file the work, reuse an existing Issue if it covers the same outcome. Record the problem, intended behavior and observable acceptance criteria. Put a short implementation note in the Issue if it helps the next session.
-- When feasibility depends on evidence, open a research Issue if requested. State what to measure, where to measure it and what decision the result should inform. For example, benchmark first-token latency and memory on the target iPhone before committing to a local model.
+- 要件を検討するときは、コードと既存の文書を調べる。未決事項によって挙動、対象範囲、後から変えにくい設計判断が変わる場合は、`grilling` を使い、調べた根拠と推奨案を示して話し合う。
+- 起票を依頼されたら、同じ目的の Issue があるか確認し、あれば再利用する。解決したい問題、期待する挙動、観察やテストで判定できる受け入れ条件を書く。次のセッションに役立つ場合は、実装方針も短く添える。
+- 実現可能性を確かめる必要があり、起票を依頼された場合は、調査 Issue を作る。何をどの環境で測り、その結果をどの判断に使うかを明記する。たとえば、ローカルモデルの採用前に、対象の iPhone で最初のトークンが出るまでの時間とメモリ使用量を測る。
 
-## Design and implement
+## 設計・実装・検証
 
-- For changes involving state transitions, saved data, or external contracts, write a design doc when the behavior needs more detail than the Issue can carry. Cover the relevant success, failure, cancellation and recovery paths, and link to the Issue.
-- Record a hard-to-reverse architectural decision in an ADR with its context, choice, alternatives and consequences. Follow existing doc locations. If the repository has none, use `docs/design/` and `docs/adr/` as needed.
-- Implement on a work branch in small, testable slices. Use `tdd` when behavior can be exercised test-first through a stable interface, such as generation cancellation, retries or conversation persistence. Reuse the agreed test boundaries from the Issue or design. If a test boundary still needs a design decision, settle it during design.
-- Check each acceptance criterion using relevant tests, a build, or direct observation. Record the command or procedure, the result, and any simulator, device or live API checks still pending. If findings change the intended behavior, resolve the change and update the Issue or design before claiming completion.
+- 状態遷移、保存データ、外部とのインターフェースに関わる変更で、Issue に収まらない詳しさが必要なら設計書を書く。関係する正常系、失敗時、キャンセル時、復旧時の挙動を記述し、Issue にリンクする。
+- 後から覆しにくいアーキテクチャ上の判断は、背景、採用案、代替案、採用による影響を ADR に残す。文書は既存の配置に従う。配置の決まりがなければ、必要に応じて `docs/design/` と `docs/adr/` を使う。
+- 作業ブランチで、小さく検証できる単位に分けて実装する。生成のキャンセル、再試行、会話の保存など、安定したインターフェースを通してテストを先に書ける場合は `tdd` を使う。Issue や設計書で合意済みのテスト対象インターフェースを使い、未決のものは設計時に決める。
+- 受け入れ条件ごとに、関連するテスト、ビルド、または動作確認を行う。手順やコマンド、結果、シミュレータ・実機・実際の API での未確認事項を記録する。検証の結果、期待する挙動を変更する必要が出たら、その変更を詰めてから Issue や設計書を更新し、完了を判断する。
 
-## Review and open the PR
+## レビューして PR を提出する
 
-- Self-review the full diff against its intended base. Check acceptance criteria and test evidence, then look for regressions, error-path defects and unrelated edits.
-- For changes with significant impact, such as data migration, API key handling, or concurrent cancellation and retry, use a separate Codex review or ask a fresh subagent to review when available and permitted. Give it the Issue, relevant design, exact diff and test results. Ask for actionable findings with impact and reproduction conditions. Assess findings and rerun affected checks after fixes.
-- Use `git-commit` for Conventional Commits and respect the repository's Git signing configuration. When asked to submit the work, push the branch and open or update its PR. Include the Issue, applicable docs, and actual verification results. Use `Closes #N` when the PR completes the Issue, or `Refs #N` for partial delivery.
-- If significant verification is pending, disclose it and use a draft PR. Report the PR URL and remaining review or verification work. The workflow ends at PR submission.
+- マージ先ブランチに対する差分全体を自己レビューする。受け入れ条件と検証結果を照合し、リグレッション、失敗時の不具合、依頼と無関係な編集を確認する。
+- データ移行、API キーの取り扱い、キャンセルと再試行の競合など、影響の大きい変更では、利用できる環境と権限に応じて、Codex の独立レビューを使うか、新しいサブエージェントにレビューを依頼する。Issue、関連する設計、レビュー対象の差分、テスト結果を渡し、修正につながる指摘を、影響と再現条件を添えて返してもらう。指摘を検証し、修正後は影響するテストや確認を再実行する。
+- コミットは `git-commit` を使って Conventional Commits 形式に揃え、リポジトリで有効な Git の署名設定に従う。PR の提出を依頼されたら、作業ブランチをプッシュして PR を作成または更新する。Issue、該当する文書、実際の検証結果を記載する。その PR で Issue 全体が完了する場合は `Closes #N`、一部を扱う場合は `Refs #N` を使う。
+- 重要な検証が残っている場合は、その内容を明記してドラフト PR にする。PR の URL と残っているレビューや検証を報告する。このワークフローは PR の提出まで。
