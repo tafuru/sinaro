@@ -1,6 +1,6 @@
 # 開発ガイド
 
-Xcode 27 系と iOS Simulator ランタイムを用意します。以下のコマンドは、Xcode 27.2 と iOS 27.2 の iPhone Duo シミュレータを使う例です。
+Xcode 27 系と iOS Simulator ランタイムを用意します。以下のコマンドは、インストール済みの最新の iPhone Duo 対応ランタイムを使います。
 
 ## シミュレータで手動確認する
 
@@ -15,13 +15,13 @@ Xcode 27 系と iOS Simulator ランタイムを用意します。以下のコ�
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 xcodebuild -project Sinaro.xcodeproj -scheme Sinaro \
-  -destination 'platform=iOS Simulator,name=iPhone Duo,OS=27.2' \
+  -destination 'platform=iOS Simulator,name=iPhone Duo,OS=latest' \
   -parallel-testing-enabled NO test
 ```
 
 ## Swift の書式を確認する
 
-[Swift コーディング規約](CODING_STANDARDS.md) に沿って変更します。リポジトリのルートで次のコマンドを実行します。CI は Xcode 27.2 で同じチェックを行います。
+[Swift コーディング規約](CODING_STANDARDS.md) に沿って変更します。リポジトリのルートで次のコマンドを実行します。CI は GitHub Actions の `xcode-27` ランナーで既定の Xcode を使います。使用したバージョンは実行ログで確認できます。
 
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
