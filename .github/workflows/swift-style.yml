@@ -1,0 +1,19 @@
+name: Swift style
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  swift-format:
+    runs-on: xcode-27
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check Swift style
+        run: xcrun swift-format lint --strict --recursive Sinaro SinaroUITests

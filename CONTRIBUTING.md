@@ -18,3 +18,13 @@ xcodebuild -project Sinaro.xcodeproj -scheme Sinaro \
   -destination 'platform=iOS Simulator,name=iPhone Duo,OS=27.2' \
   -parallel-testing-enabled NO test
 ```
+
+## Swift の書式を確認する
+
+[Swift コーディング規約](CODING_STANDARDS.md) に沿って変更します。リポジトリのルートで次のコマンドを実行します。CI は Xcode 27.2 で同じチェックを行います。
+
+```sh
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+xcrun swift-format format --in-place --recursive Sinaro SinaroUITests
+xcrun swift-format lint --strict --recursive Sinaro SinaroUITests
+```
