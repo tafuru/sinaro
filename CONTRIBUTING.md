@@ -1,6 +1,6 @@
 # 開発ガイド
 
-Xcode 27 系と iOS Simulator ランタイムを用意します。以下のコマンドは、インストール済みの最新の iPhone Duo 対応ランタイムを使います。
+CI と同じメジャーバージョンの Xcode と、iPhone Duo に対応する iOS Simulator ランタイムを用意します。CI で使った Xcode のバージョンは GitHub Actions の実行ログに表示されます。
 
 ## シミュレータで手動確認する
 
@@ -21,7 +21,7 @@ xcodebuild -project Sinaro.xcodeproj -scheme Sinaro \
 
 ## Swift の書式を確認する
 
-[Swift コーディング規約](CODING_STANDARDS.md) に沿って変更します。リポジトリのルートで次のコマンドを実行します。CI は GitHub Actions の `xcode-27` ランナーで既定の Xcode を使います。使用したバージョンは実行ログで確認できます。
+[Swift コーディング規約](CODING_STANDARDS.md) に沿って変更します。リポジトリのルートで次のコマンドを実行します。[書式チェックのワークフロー](.github/workflows/swift-style.yml) でも同じチェックを実行します。
 
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
