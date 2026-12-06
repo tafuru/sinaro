@@ -1,0 +1,19 @@
+name: Swift Formatting
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  swift-format:
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check Swift formatting
+        run: |
+          xcodebuild -version
+          xcrun swift-format lint --strict --recursive Sinaro SinaroUITests
