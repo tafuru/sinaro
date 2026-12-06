@@ -4,7 +4,7 @@ import SwiftUI
 struct SinaroApp: App {
     var body: some Scene {
         WindowGroup {
-            Text("Sinaro")
+            ConversationView()
         }
     }
 }
