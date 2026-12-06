@@ -19,6 +19,8 @@ xcodebuild -project Sinaro.xcodeproj -scheme Sinaro \
   -parallel-testing-enabled NO test
 ```
 
+[UI テストのワークフロー](.github/workflows/ios-ui-tests.yml) は、PR ごとに iPhone シミュレータで起動・入力・モデル未利用時のテストを実行します。モデル未利用時のテストは、モデルが利用可能な環境ではスキップされます。
+
 ## Swift の書式を確認する
 
 [Swift コーディング規約](CODING_STANDARDS.md) に沿って変更します。リポジトリのルートで次のコマンドを実行します。[書式チェックのワークフロー](.github/workflows/swift-style.yml) でも同じチェックを実行します。

@@ -1,0 +1,22 @@
+name: iOS UI Tests
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  ui-tests:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build and run UI tests
+        run: |
+          xcodebuild -version
+          xcodebuild -project Sinaro.xcodeproj -scheme Sinaro \
+            -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
+            -parallel-testing-enabled NO test
