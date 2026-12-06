@@ -1,4 +1,4 @@
-name: Swift style
+name: Swift Formatting
 
 on:
   pull_request:
@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Check Swift style
+      - name: Check Swift formatting
         run: |
           xcodebuild -version
           xcrun swift-format lint --strict --recursive Sinaro SinaroUITests
