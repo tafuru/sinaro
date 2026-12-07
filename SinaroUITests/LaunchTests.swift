@@ -140,6 +140,7 @@ final class LaunchTests: XCTestCase {
 
   @MainActor
   private func finishTestReply(in app: XCUIApplication) {
+    // 遅い CI でも返信待ちを観測できるよう、画面の確認後に応答を完了させる。
     let finish = app.buttons["finish-test-reply"]
     XCTAssertTrue(finish.waitForExistence(timeout: 10))
     finish.tap()
