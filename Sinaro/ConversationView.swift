@@ -2,68 +2,186 @@ import FoundationModels
 import SwiftUI
 
 struct ConversationView: View {
-  @State private var messages: [Message] = []
+  @Environment(\.colorScheme) private var colorScheme
+  @State private var entries: [ConversationEntry] = [
+    ConversationEntry(content: .narration("扉を開けると、薪のはぜる音がした。")),
+    ConversationEntry(
+      content: .dialogue(.character, "いらっしゃい。外は冷えただろう。ここで少し休んでいくかい？")),
+  ]
+  @State private var scrollPosition = ScrollPosition(idType: UUID.self)
+  @State private var isNearConversationEnd = true
   @State private var draft = ""
   @State private var issue: String?
   @State private var isGenerating = false
   @State private var session: LanguageModelSession?
 
   private let model = SystemLanguageModel.default
+  // macOS の標準コントロールアクセントを iPhone でも再現する。
+  private let sendAccent = Color(red: 0, green: 122 / 255, blue: 1)
 
   private var prompt: String {
     draft.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
+  private var characterBubble: Color {
+    colorScheme == .dark
+      ? Color(red: 22 / 255, green: 44 / 255, blue: 72 / 255)
+      : Color(red: 228 / 255, green: 239 / 255, blue: 252 / 255)
+  }
+
+  private var characterText: Color {
+    colorScheme == .dark
+      ? Color(red: 216 / 255, green: 234 / 255, blue: 1)
+      : Color(red: 23 / 255, green: 54 / 255, blue: 93 / 255)
+  }
+
+  private var playerBubble: Color {
+    colorScheme == .dark
+      ? Color(red: 48 / 255, green: 52 / 255, blue: 59 / 255)
+      : Color(red: 233 / 255, green: 237 / 255, blue: 242 / 255)
+  }
+
+  private var secondaryText: Color {
+    colorScheme == .dark
+      ? Color(red: 173 / 255, green: 181 / 255, blue: 194 / 255)
+      : Color(red: 92 / 255, green: 99 / 255, blue: 112 / 255)
+  }
+
+  private var canSend: Bool {
+    !isGenerating && !prompt.isEmpty
+  }
+
   var body: some View {
     NavigationStack {
-      ScrollView {
-        LazyVStack(alignment: .leading, spacing: 16) {
-          Text("ユキ · 山小屋の番人")
-            .font(.headline)
-          Text("いらっしゃい。外は冷えただろう。ここで少し休んでいくかい？")
-
-          ForEach(messages) { message in
-            VStack(alignment: .leading, spacing: 4) {
-              Text(message.speaker)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-              Text(message.text)
-                .textSelection(.enabled)
+      VStack(spacing: 0) {
+        ScrollView {
+          LazyVStack(alignment: .leading, spacing: 16) {
+            ForEach(entries) { entry in
+              entryView(entry.content)
             }
-            .accessibilityElement(children: .combine)
+            if isGenerating {
+              ProgressView("ユキが返信を考えています")
+                .font(.footnote)
+                .tint(sendAccent)
+                .padding(.leading, 12)
+            }
           }
-          if isGenerating {
-            ProgressView("返信を考えています")
-          }
+          .scrollTargetLayout()
+          .frame(maxWidth: 560)
+          .padding(.horizontal, 16)
+          .padding(.vertical, 12)
+          .frame(maxWidth: .infinity)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding()
-      }
-      .defaultScrollAnchor(.bottom, for: .sizeChanges)
-      .defaultScrollAnchor(.top, for: .alignment)
-      .safeAreaInset(edge: .bottom) {
-        VStack(alignment: .leading, spacing: 8) {
-          if let issue {
-            Text(issue)
-              .font(.footnote)
-              .accessibilityIdentifier("conversation-issue")
-          }
-          HStack(alignment: .bottom) {
-            TextField("メッセージ", text: $draft, axis: .vertical)
-              .textFieldStyle(.roundedBorder)
-              .lineLimit(1...4)
-              .accessibilityIdentifier("conversation-input")
-            Button("送信", action: send)
-              .buttonStyle(.borderedProminent)
-              .disabled(prompt.isEmpty)
-          }
-          .disabled(isGenerating)
+        .scrollPosition($scrollPosition)
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+          geometry.contentSize.height - geometry.visibleRect.maxY <= 32
+        } action: { _, isNearEnd in
+          isNearConversationEnd = isNearEnd
         }
-        .padding()
-        .background(.bar)
+        .defaultScrollAnchor(.top, for: .alignment)
+        composer
       }
-      .navigationTitle("Sinaro")
+      .background(Color(uiColor: .systemBackground))
+      .navigationTitle("吹雪の山小屋")
       .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .principal) {
+          VStack(spacing: 1) {
+            Text("吹雪の山小屋")
+              .font(.headline)
+              .accessibilityAddTraits(.isHeader)
+            Text("ユキ · 山小屋の番人")
+              .font(.caption)
+              .foregroundStyle(secondaryText)
+          }
+        }
+      }
+    }
+  }
+
+  private var composer: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      if let issue {
+        Text(issue)
+          .font(.footnote)
+          .accessibilityIdentifier("conversation-issue")
+      }
+
+      HStack(alignment: .bottom, spacing: 8) {
+        TextField("メッセージ", text: $draft, axis: .vertical)
+          .lineLimit(1...4)
+          .padding(.vertical, 11)
+          .tint(sendAccent)
+          .accessibilityIdentifier("conversation-input")
+
+        Button(action: send) {
+          Image(systemName: "arrow.up")
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundStyle(canSend ? Color.white : secondaryText)
+            .frame(width: 36, height: 36)
+            .background(canSend ? sendAccent : playerBubble, in: Circle())
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("送信")
+        .disabled(!canSend)
+      }
+      .padding(.leading, 14)
+      .padding([.trailing, .vertical], 5)
+      .glassEffect(.regular, in: .rect(cornerRadius: 27))
+      .disabled(isGenerating)
+    }
+    .frame(maxWidth: 560)
+    .padding(.horizontal, 16)
+    .padding(.top, 8)
+    .padding(.bottom, 2)
+    .frame(maxWidth: .infinity)
+  }
+
+  @ViewBuilder
+  private func entryView(_ content: ConversationEntry.Content) -> some View {
+    switch content {
+    case .narration(let text):
+      Text(text)
+        .font(.subheadline)
+        .foregroundStyle(secondaryText)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, 10)
+        .padding(.vertical, 8)
+        .overlay(alignment: .leading) {
+          Capsule()
+            .fill(sendAccent.opacity(0.65))
+            .frame(width: 2)
+            .padding(.vertical, 8)
+            .accessibilityHidden(true)
+        }
+        .accessibilityIdentifier("scene-narration")
+    case .dialogue(let speaker, let text):
+      let isPlayer = speaker == .player
+      HStack {
+        if isPlayer {
+          Spacer(minLength: 36)
+        }
+
+        VStack(alignment: isPlayer ? .trailing : .leading, spacing: 4) {
+          Text(speaker.rawValue)
+            .font(.caption)
+            .foregroundStyle(secondaryText)
+          Text(text)
+            .foregroundStyle(isPlayer ? Color.primary : characterText)
+            .textSelection(.enabled)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(isPlayer ? playerBubble : characterBubble, in: .rect(cornerRadius: 14))
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(isPlayer ? "player-dialogue" : "character-dialogue")
+
+        if !isPlayer {
+          Spacer(minLength: 36)
+        }
+      }
     }
   }
 
@@ -90,20 +208,26 @@ struct ConversationView: View {
     let priorTranscript = session.transcript
     isGenerating = true
     issue = nil
-    messages.append(Message(speaker: "あなた", text: submitted))
+    entries.append(ConversationEntry(content: .dialogue(.player, submitted)))
     let originalDraft = draft
     draft = ""
+    scrollPosition.scrollTo(edge: .bottom)
 
     Task {
       defer { isGenerating = false }
 
       do {
         let response = try await session.respond(to: submitted)
-        messages.append(Message(speaker: "ユキ", text: response.content))
+        let reply = ConversationEntry(content: .dialogue(.character, response.content))
+        entries.append(reply)
+        if isNearConversationEnd {
+          // 短い返信は末尾で止まり、画面に収まらない返信は先頭から読める。
+          scrollPosition.scrollTo(id: reply.id, anchor: .top)
+        }
       } catch {
         // 失敗した発言が再送時に重複しないよう、送信前の履歴に戻す。
         self.session = LanguageModelSession(model: model, transcript: priorTranscript)
-        messages.removeLast()
+        entries.removeLast()
         draft = originalDraft
         issue = unavailableMessage() ?? generationMessage(for: error)
       }
@@ -153,9 +277,18 @@ struct ConversationView: View {
     return "返信を生成できませんでした。もう一度お試しください。"
   }
 
-  private struct Message: Identifiable {
+  private enum Speaker: String {
+    case character = "ユキ"
+    case player = "あなた"
+  }
+
+  private struct ConversationEntry: Identifiable {
+    enum Content {
+      case narration(String)
+      case dialogue(Speaker, String)
+    }
+
     let id = UUID()
-    let speaker: String
-    let text: String
+    let content: Content
   }
 }

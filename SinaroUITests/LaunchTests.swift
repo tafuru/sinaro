@@ -3,12 +3,15 @@ import XCTest
 
 final class LaunchTests: XCTestCase {
   @MainActor
-  func testLaunchShowsAppName() {
+  func testLaunchShowsStoryAndSeparatesNarrationFromDialogue() {
     let app = XCUIApplication()
     app.launch()
 
-    XCTAssertTrue(app.staticTexts["Sinaro"].exists)
+    XCTAssertTrue(app.staticTexts["吹雪の山小屋"].exists)
     XCTAssertTrue(app.staticTexts["ユキ · 山小屋の番人"].exists)
+    XCTAssertEqual(app.staticTexts["scene-narration"].label, "扉を開けると、薪のはぜる音がした。")
+    let openingDialogue = app.descendants(matching: .any)["character-dialogue"]
+    XCTAssertTrue(openingDialogue.label.contains("いらっしゃい。"))
   }
 
   @MainActor
