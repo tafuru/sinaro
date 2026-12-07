@@ -24,9 +24,10 @@ struct SinaroApp: App {
       if arguments.contains("-ui-test-long-reply") {
         return { prompt in
           if prompt == "Is it easing?" {
-            try await Task.sleep(for: .seconds(6))
+            try await Task.sleep(for: .seconds(15))
             return "The storm is easing."
           }
+          try await Task.sleep(for: .seconds(2))
           return String(repeating: "The storm is still raging outside.\n", count: 48)
         }
       }

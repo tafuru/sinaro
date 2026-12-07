@@ -85,7 +85,10 @@ final class LaunchTests: XCTestCase {
           && frame.minY >= viewport.minY - 2
           && frame.minY < viewport.minY + 150
       }, object: nil)
-    XCTAssertEqual(XCTWaiter.wait(for: [visibleStart], timeout: 6), .completed)
+    XCTAssertEqual(
+      XCTWaiter.wait(for: [visibleStart], timeout: 6), .completed,
+      "Reply: " + String(describing: reply.frame) + ", viewport: "
+        + String(describing: conversation.frame))
   }
 
   @MainActor
@@ -110,9 +113,11 @@ final class LaunchTests: XCTestCase {
     input.tap()
     input.typeText("Is it easing?")
     send.tap()
-    XCTAssertFalse(input.isEnabled)
+    let waiting = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "label == %@", "ユキが返信を考えています")).firstMatch
+    XCTAssertTrue(waiting.waitForExistence(timeout: 6))
 
-    for _ in 0..<3 {
+    for _ in 0..<4 {
       if opening.exists && opening.frame.minY >= conversation.frame.minY {
         break
       }
@@ -126,7 +131,7 @@ final class LaunchTests: XCTestCase {
 
     let replyFinished = XCTNSPredicateExpectation(
       predicate: NSPredicate { _, _ in input.isEnabled }, object: nil)
-    XCTAssertEqual(XCTWaiter.wait(for: [replyFinished], timeout: 10), .completed)
+    XCTAssertEqual(XCTWaiter.wait(for: [replyFinished], timeout: 20), .completed)
     XCTAssertTrue(opening.exists)
     XCTAssertEqual(opening.frame.minY - conversation.frame.minY, readingPosition, accuracy: 8)
   }
