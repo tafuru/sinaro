@@ -81,6 +81,7 @@ struct ConversationView: View {
           .padding(.vertical, 12)
           .frame(maxWidth: .infinity)
         }
+        .accessibilityIdentifier("conversation-history")
         .scrollPosition($scrollPosition)
         .onScrollGeometryChange(for: Bool.self) { geometry in
           geometry.contentSize.height - geometry.visibleRect.maxY <= 32
@@ -133,6 +134,7 @@ struct ConversationView: View {
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("ユキが返信を考えています")
+    .accessibilityIdentifier("conversation-waiting")
   }
 
   private var composer: some View {
