@@ -1,5 +1,16 @@
 # 開発ガイド
 
+## ブランチの命名
+
+| 用途 | 形式 | 例 |
+| --- | --- | --- |
+| 新機能 | `feature/<説明>` | `feature/add-search` |
+| バグ修正 | `fix/<説明>` | `fix/retry-timeout` |
+| リリース準備 | `release/<バージョン>` | `release/v1.2.0` |
+
+説明には小文字の英数字とハイフンを使います。
+Issue に紐づく新機能やバグ修正では、`fix/123-retry-timeout` のように説明の前に Issue 番号を入れます。
+
 CI と同じメジャーバージョンの Xcode と、iPhone Duo に対応する iOS Simulator ランタイムを用意します。CI で使った Xcode のバージョンは GitHub Actions の実行ログに表示されます。
 
 ## シミュレータで手動確認する
