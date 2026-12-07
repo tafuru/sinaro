@@ -30,6 +30,108 @@ final class LaunchTests: XCTestCase {
   }
 
   @MainActor
+  func testFailedReplyCanBeRetriedWithoutShiftingConversation() {
+    let app = XCUIApplication()
+    app.launchArguments.append("-ui-test-failed-reply")
+    app.launch()
+
+    let input = app.descendants(matching: .any)["conversation-input"]
+    let send = app.buttons["送信"]
+    let openingReply = app.descendants(matching: .any)["character-dialogue"]
+    let waiting = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "label == %@", "ユキが返信を考えています")).firstMatch
+    let error = app.staticTexts["conversation-issue"]
+
+    input.tap()
+    input.typeText("Retry this")
+    send.tap()
+    XCTAssertTrue(waiting.waitForExistence(timeout: 2))
+    let leadingEdge = waiting.frame.minX
+    XCTAssertGreaterThan(leadingEdge, 0)
+    XCTAssertTrue(error.waitForExistence(timeout: 6))
+    XCTAssertEqual(input.value as? String, "Retry this")
+
+    send.tap()
+    XCTAssertTrue(waiting.waitForExistence(timeout: 2))
+    XCTAssertEqual(waiting.frame.minX, leadingEdge, accuracy: 1)
+    XCTAssertGreaterThanOrEqual(openingReply.frame.minX, 0)
+    XCTAssertTrue(error.waitForExistence(timeout: 6))
+    XCTAssertEqual(input.value as? String, "Retry this")
+    XCTAssertFalse(app.descendants(matching: .any)["player-dialogue"].exists)
+    XCTAssertTrue(send.isEnabled)
+  }
+
+  @MainActor
+  func testLongReplyStartsInsideConversationViewport() {
+    let app = XCUIApplication()
+    app.launchArguments.append("-ui-test-long-reply")
+    app.launch()
+
+    let input = app.descendants(matching: .any)["conversation-input"]
+    input.tap()
+    input.typeText("Tell me about the weather.")
+    app.buttons["送信"].tap()
+
+    let replies = app.descendants(matching: .any).matching(identifier: "character-dialogue")
+    let reply = replies.matching(NSPredicate(format: "label CONTAINS %@", "The storm is still"))
+      .firstMatch
+    XCTAssertTrue(reply.waitForExistence(timeout: 6))
+    let conversation = app.scrollViews.firstMatch
+    let visibleStart = XCTNSPredicateExpectation(
+      predicate: NSPredicate { _, _ in
+        let viewport = conversation.frame
+        let frame = reply.frame
+        return frame.height > viewport.height
+          && frame.minY >= viewport.minY - 2
+          && frame.minY < viewport.minY + 150
+      }, object: nil)
+    XCTAssertEqual(XCTWaiter.wait(for: [visibleStart], timeout: 6), .completed)
+  }
+
+  @MainActor
+  func testNewReplyDoesNotMoveReaderAwayFromEarlierMessages() {
+    let app = XCUIApplication()
+    app.launchArguments.append("-ui-test-long-reply")
+    app.launch()
+
+    let input = app.descendants(matching: .any)["conversation-input"]
+    let send = app.buttons["送信"]
+    let conversation = app.scrollViews.firstMatch
+    let opening = app.descendants(matching: .any).matching(identifier: "character-dialogue")
+      .matching(NSPredicate(format: "label CONTAINS %@", "いらっしゃい。")).firstMatch
+
+    input.tap()
+    input.typeText("What about the storm?")
+    send.tap()
+    let longReply = app.descendants(matching: .any).matching(identifier: "character-dialogue")
+      .matching(NSPredicate(format: "label CONTAINS %@", "The storm is still")).firstMatch
+    XCTAssertTrue(longReply.waitForExistence(timeout: 6))
+
+    input.tap()
+    input.typeText("Is it easing?")
+    send.tap()
+    XCTAssertFalse(input.isEnabled)
+
+    for _ in 0..<3 {
+      if opening.exists && opening.frame.minY >= conversation.frame.minY {
+        break
+      }
+      conversation.swipeDown(velocity: .fast)
+    }
+    XCTAssertFalse(input.isEnabled, "The first message must be in view before the reply arrives.")
+    XCTAssertTrue(opening.exists)
+    let readingPosition = opening.frame.minY - conversation.frame.minY
+    XCTAssertGreaterThanOrEqual(readingPosition, 0)
+    XCTAssertLessThan(readingPosition, conversation.frame.height / 2)
+
+    let replyFinished = XCTNSPredicateExpectation(
+      predicate: NSPredicate { _, _ in input.isEnabled }, object: nil)
+    XCTAssertEqual(XCTWaiter.wait(for: [replyFinished], timeout: 10), .completed)
+    XCTAssertTrue(opening.exists)
+    XCTAssertEqual(opening.frame.minY - conversation.frame.minY, readingPosition, accuracy: 8)
+  }
+
+  @MainActor
   func testUnavailableModelShowsGuidanceAndKeepsInput() throws {
     guard case .unavailable = SystemLanguageModel.default.availability else {
       throw XCTSkip("This check requires an unavailable system model.")

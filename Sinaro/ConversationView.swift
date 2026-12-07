@@ -20,6 +20,12 @@ struct ConversationView: View {
   private static let typingIndicatorID = UUID()
 
   private let model = SystemLanguageModel.default
+  private let testResponse: ((String) async throws -> String)?
+
+  init(testResponse: ((String) async throws -> String)? = nil) {
+    self.testResponse = testResponse
+  }
+
   // macOS の標準コントロールアクセントを iPhone でも再現する。
   private let sendAccent = Color(red: 0, green: 122 / 255, blue: 1)
 
@@ -260,6 +266,37 @@ struct ConversationView: View {
       return
     }
 
+    isGenerating = true
+    issue = nil
+    entries.append(ConversationEntry(content: .dialogue(.player, submitted)))
+    let originalDraft = draft
+    draft = ""
+    scrollPosition.scrollTo(id: Self.typingIndicatorID, anchor: .bottom)
+
+    Task {
+      defer { isGenerating = false }
+
+      do {
+        let response = try await respond(to: submitted)
+        let reply = ConversationEntry(content: .dialogue(.character, response))
+        entries.append(reply)
+        if isNearConversationEnd {
+          // 短い返信は末尾で止まり、画面に収まらない返信は先頭から読める。
+          scrollPosition.scrollTo(id: reply.id, anchor: .top)
+        }
+      } catch {
+        entries.removeLast()
+        draft = originalDraft
+        issue = unavailableMessage() ?? generationMessage(for: error)
+      }
+    }
+  }
+
+  private func respond(to submitted: String) async throws -> String {
+    if let testResponse {
+      return try await testResponse(submitted)
+    }
+
     let session =
       self.session
       ?? LanguageModelSession(
@@ -272,35 +309,20 @@ struct ConversationView: View {
     self.session = session
 
     let priorTranscript = session.transcript
-    isGenerating = true
-    issue = nil
-    entries.append(ConversationEntry(content: .dialogue(.player, submitted)))
-    let originalDraft = draft
-    draft = ""
-    scrollPosition.scrollTo(id: Self.typingIndicatorID, anchor: .bottom)
-
-    Task {
-      defer { isGenerating = false }
-
-      do {
-        let response = try await session.respond(to: submitted)
-        let reply = ConversationEntry(content: .dialogue(.character, response.content))
-        entries.append(reply)
-        if isNearConversationEnd {
-          // 短い返信は末尾で止まり、画面に収まらない返信は先頭から読める。
-          scrollPosition.scrollTo(id: reply.id, anchor: .top)
-        }
-      } catch {
-        // 失敗した発言が再送時に重複しないよう、送信前の履歴に戻す。
-        self.session = LanguageModelSession(model: model, transcript: priorTranscript)
-        entries.removeLast()
-        draft = originalDraft
-        issue = unavailableMessage() ?? generationMessage(for: error)
-      }
+    do {
+      return try await session.respond(to: submitted).content
+    } catch {
+      // 失敗した発言が再送時に重複しないよう、送信前の履歴に戻す。
+      self.session = LanguageModelSession(model: model, transcript: priorTranscript)
+      throw error
     }
   }
 
   private func unavailableMessage() -> ConversationIssue? {
+    if testResponse != nil {
+      return nil
+    }
+
     switch model.availability {
     case .available:
       return nil
