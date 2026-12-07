@@ -2,11 +2,19 @@
 
 ## ブランチの命名
 
+接頭辞は変更の主目的に合わせて選びます。次の表はよく使う例です。
+表にない用途でも、作業内容が伝わる接頭辞を使えます。
+
 | 用途 | 形式 | 例 |
 | --- | --- | --- |
 | 新機能 | `feature/<説明>` | `feature/add-search` |
 | バグ修正 | `fix/<説明>` | `fix/retry-timeout` |
 | リリース準備 | `release/<バージョン>` | `release/v1.2.0` |
+| ドキュメント | `docs/<説明>` | `docs/branch-naming` |
+| 挙動を変えないコード整理 | `refactor/<説明>` | `refactor/chat-state` |
+| CI の設定 | `ci/<説明>` | `ci/cache-build` |
+| 依存関係の更新などの保守 | `chore/<説明>` | `chore/update-dependencies` |
+| テストのみの変更 | `test/<説明>` | `test/retry-coverage` |
 
 説明には小文字の英数字とハイフンを使います。
 Issue に紐づく新機能やバグ修正では、`fix/123-retry-timeout` のように説明の前に Issue 番号を入れます。
