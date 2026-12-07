@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ConversationView: View {
   @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var entries: [ConversationEntry] = [
     ConversationEntry(content: .narration("扉を開けると、薪のはぜる音がした。")),
     ConversationEntry(
@@ -11,9 +12,12 @@ struct ConversationView: View {
   @State private var scrollPosition = ScrollPosition(idType: UUID.self)
   @State private var isNearConversationEnd = true
   @State private var draft = ""
-  @State private var issue: String?
+  @State private var issue: ConversationIssue?
+  @State private var repeatedIssueCount = 0
   @State private var isGenerating = false
   @State private var session: LanguageModelSession?
+
+  private static let typingIndicatorID = UUID()
 
   private let model = SystemLanguageModel.default
   // macOS の標準コントロールアクセントを iPhone でも再現する。
@@ -60,14 +64,13 @@ struct ConversationView: View {
               entryView(entry.content)
             }
             if isGenerating {
-              ProgressView("ユキが返信を考えています")
-                .font(.footnote)
-                .tint(sendAccent)
-                .padding(.leading, 12)
+              typingIndicator
+                .id(Self.typingIndicatorID)
             }
           }
           .scrollTargetLayout()
-          .frame(maxWidth: 560)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .frame(maxWidth: 560, alignment: .leading)
           .padding(.horizontal, 16)
           .padding(.vertical, 12)
           .frame(maxWidth: .infinity)
@@ -99,12 +102,37 @@ struct ConversationView: View {
     }
   }
 
+  private var typingIndicator: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text(Speaker.character.rawValue)
+        .font(.caption)
+        .foregroundStyle(secondaryText)
+
+      TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { context in
+        let time = context.date.timeIntervalSinceReferenceDate
+        HStack(spacing: 5) {
+          ForEach(0..<3) { index in
+            let phase = time * 6 - Double(index) * 1.2
+            Circle()
+              .fill(characterText)
+              .frame(width: 6, height: 6)
+              .opacity(reduceMotion ? 0.75 : 0.70 + 0.30 * cos(phase))
+          }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 34)
+        .background(characterBubble, in: .rect(cornerRadius: 14))
+      }
+      .fixedSize(horizontal: true, vertical: false)
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel("ユキが返信を考えています")
+  }
+
   private var composer: some View {
     VStack(alignment: .leading, spacing: 8) {
       if let issue {
-        Text(issue)
-          .font(.footnote)
-          .accessibilityIdentifier("conversation-issue")
+        issueBanner(issue)
       }
 
       HStack(alignment: .bottom, spacing: 8) {
@@ -137,6 +165,40 @@ struct ConversationView: View {
     .padding(.top, 8)
     .padding(.bottom, 2)
     .frame(maxWidth: .infinity)
+  }
+
+  private func issueBanner(_ issue: ConversationIssue) -> some View {
+    let message = issue.message
+    let tint: Color = issue == .preparingModel ? .blue : .red
+
+    return HStack(alignment: .top, spacing: 10) {
+      Image(systemName: issue == .preparingModel ? "info.circle" : "exclamationmark.circle")
+        .font(.body)
+        .foregroundStyle(tint)
+        .accessibilityHidden(true)
+
+      VStack(alignment: .leading, spacing: 3) {
+        Text(message.title)
+          .font(.subheadline.weight(.semibold))
+          .accessibilityIdentifier("conversation-issue")
+        Text(message.detail)
+          .font(.footnote)
+          .foregroundStyle(secondaryText)
+      }
+      .fixedSize(horizontal: false, vertical: true)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(12)
+    .background {
+      RoundedRectangle(cornerRadius: 16)
+        .fill(tint)
+        .keyframeAnimator(initialValue: 0.10, trigger: repeatedIssueCount) { shape, opacity in
+          shape.opacity(opacity)
+        } keyframes: { _ in
+          LinearKeyframe(0.24, duration: 0.08)
+          LinearKeyframe(0.10, duration: 0.27)
+        }
+    }
   }
 
   @ViewBuilder
@@ -190,6 +252,10 @@ struct ConversationView: View {
     guard !submitted.isEmpty, !isGenerating else { return }
 
     if let unavailable = unavailableMessage() {
+      if issue == unavailable {
+        repeatedIssueCount += 1
+        AccessibilityNotification.Announcement(unavailable.message.title).post()
+      }
       issue = unavailable
       return
     }
@@ -211,7 +277,7 @@ struct ConversationView: View {
     entries.append(ConversationEntry(content: .dialogue(.player, submitted)))
     let originalDraft = draft
     draft = ""
-    scrollPosition.scrollTo(edge: .bottom)
+    scrollPosition.scrollTo(id: Self.typingIndicatorID, anchor: .bottom)
 
     Task {
       defer { isGenerating = false }
@@ -234,30 +300,30 @@ struct ConversationView: View {
     }
   }
 
-  private func unavailableMessage() -> String? {
+  private func unavailableMessage() -> ConversationIssue? {
     switch model.availability {
     case .available:
       return nil
     case .unavailable(.deviceNotEligible):
-      return "この端末では Apple Intelligence を利用できません。"
+      return .unsupportedDevice
     case .unavailable(.appleIntelligenceNotEnabled):
-      return "設定で Apple Intelligence をオンにしてください。"
+      return .intelligenceDisabled
     case .unavailable(.modelNotReady):
-      return "オンデバイスモデルを準備中です。少し待ってから再試行してください。"
+      return .preparingModel
     case .unavailable(_):
-      return "オンデバイスモデルを利用できません。"
+      return .modelUnavailable
     @unknown default:
-      return "オンデバイスモデルを利用できません。"
+      return .modelUnavailable
     }
   }
 
-  private func generationMessage(for error: any Error) -> String {
+  private func generationMessage(for error: any Error) -> ConversationIssue {
     if #available(iOS 27.0, *), let modelError = error as? LanguageModelError {
       switch modelError {
       case .guardrailViolation, .refusal:
-        return "この内容には応答できませんでした。メッセージを書き換えてください。"
+        return .refused
       case .contextSizeExceeded:
-        return "会話が長くなりました。メッセージを短くするか、アプリを終了して開き直してください。"
+        return .conversationTooLong
       default:
         break
       }
@@ -266,15 +332,44 @@ struct ConversationView: View {
     if let generationError = error as? LanguageModelSession.GenerationError {
       switch generationError {
       case .guardrailViolation, .refusal:
-        return "この内容には応答できませんでした。メッセージを書き換えてください。"
+        return .refused
       case .exceededContextWindowSize:
-        return "会話が長くなりました。メッセージを短くするか、アプリを終了して開き直してください。"
+        return .conversationTooLong
       default:
         break
       }
     }
 
-    return "返信を生成できませんでした。もう一度お試しください。"
+    return .generationFailed
+  }
+
+  private enum ConversationIssue {
+    case unsupportedDevice
+    case intelligenceDisabled
+    case preparingModel
+    case modelUnavailable
+    case refused
+    case conversationTooLong
+    case generationFailed
+
+    var message: (title: String, detail: String) {
+      switch self {
+      case .unsupportedDevice:
+        ("この端末は Apple Intelligence に非対応です", "対応する iPhone でお試しください。")
+      case .intelligenceDisabled:
+        ("Apple Intelligence がオフです", "設定で Apple Intelligence をオンにしてください。")
+      case .preparingModel:
+        ("モデルを準備中です", "少し待ってからお試しください。")
+      case .modelUnavailable:
+        ("オンデバイスモデルを利用できません", "Apple Intelligence の利用状況を確認してください。")
+      case .refused:
+        ("この内容には応答できませんでした", "文面を変えてお試しください。")
+      case .conversationTooLong:
+        ("会話が長くなりました", "メッセージを短くするか、アプリを開き直してください。")
+      case .generationFailed:
+        ("返信を生成できませんでした", "もう一度お試しください。")
+      }
+    }
   }
 
   private enum Speaker: String {
