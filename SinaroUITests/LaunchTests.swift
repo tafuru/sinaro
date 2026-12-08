@@ -30,6 +30,64 @@ final class LaunchTests: XCTestCase {
   }
 
   @MainActor
+  func testEditedMessageOnlyReplacesLaterTurnsAfterSuccessfulReply() {
+    let app = XCUIApplication()
+    app.launchArguments.append("-ui-test-message-edit")
+    app.launch()
+
+    let input = app.descendants(matching: .any)["conversation-input"]
+    let replies = app.descendants(matching: .any).matching(identifier: "character-dialogue")
+    func reply(containing text: String) -> XCUIElement {
+      replies.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+
+    for prompt in ["First prompt", "Second prompt", "Later prompt"] {
+      input.tap()
+      input.typeText(prompt)
+      app.buttons["送信"].tap()
+      finishTestReply(in: app)
+      XCTAssertTrue(reply(containing: "Reply to " + prompt).waitForExistence(timeout: 6))
+    }
+
+    XCTAssertFalse(app.buttons.matching(identifier: "copy-character-message").firstMatch.exists)
+    XCTAssertTrue(app.buttons.matching(identifier: "copy-player-message").firstMatch.exists)
+
+    let edits = app.buttons.matching(identifier: "edit-player-message")
+    let secondEdit = edits.element(boundBy: 1)
+    input.tap()
+    input.typeText("Unsent draft")
+    secondEdit.tap()
+    XCTAssertEqual(input.value as? String, "Second prompt")
+    app.buttons["編集を取り消す"].tap()
+    XCTAssertEqual(input.value as? String, "Unsent draft")
+    XCTAssertTrue(reply(containing: "Reply to Later prompt").exists)
+
+    secondEdit.tap()
+    input.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "Second prompt".count))
+    input.typeText("Revised prompt")
+    app.buttons["再送"].tap()
+    app.alerts.buttons["戻る"].tap()
+    XCTAssertEqual(input.value as? String, "Revised prompt")
+    XCTAssertTrue(reply(containing: "Reply to Later prompt").exists)
+
+    app.buttons["再送"].tap()
+    app.alerts.buttons["再送して置き換える"].tap()
+    finishTestReply(in: app)
+    XCTAssertTrue(app.staticTexts["conversation-issue"].waitForExistence(timeout: 6))
+    XCTAssertTrue(reply(containing: "Reply to Later prompt").exists)
+    XCTAssertEqual(input.value as? String, "Revised prompt")
+
+    app.buttons["再送"].tap()
+    app.alerts.buttons["再送して置き換える"].tap()
+    finishTestReply(in: app)
+    XCTAssertTrue(reply(containing: "Revised reply").waitForExistence(timeout: 6))
+    XCTAssertTrue(reply(containing: "Reply to First prompt").exists)
+    XCTAssertFalse(reply(containing: "Reply to Second prompt").exists)
+    XCTAssertFalse(reply(containing: "Reply to Later prompt").exists)
+    XCTAssertEqual(input.value as? String, "Unsent draft")
+  }
+
+  @MainActor
   func testFailedReplyCanBeRetriedWithoutShiftingConversation() {
     let app = XCUIApplication()
     app.launchArguments.append("-ui-test-failed-reply")
