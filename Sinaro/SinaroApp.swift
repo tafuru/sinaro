@@ -33,19 +33,29 @@ struct SinaroApp: App {
   @Observable
   private final class UITestReplies {
     private let arguments = ProcessInfo.processInfo.arguments
+    private var editAttempts = 0
     private var pending: CheckedContinuation<Void, Never>?
 
     var isActive: Bool {
       arguments.contains("-ui-test-failed-reply") || arguments.contains("-ui-test-long-reply")
+        || arguments.contains("-ui-test-message-edit")
     }
 
     var canFinish: Bool { pending != nil }
 
-    func respond(to prompt: String) async throws -> String {
+    func respond(to prompt: String, priorPrompts: [String]) async throws -> String {
       await withCheckedContinuation { pending = $0 }
 
       if arguments.contains("-ui-test-failed-reply") {
         throw URLError(.cannotParseResponse)
+      }
+      if arguments.contains("-ui-test-message-edit") {
+        if prompt == "Revised prompt" {
+          editAttempts += 1
+          if editAttempts == 1 { throw URLError(.cannotParseResponse) }
+          return priorPrompts == ["First prompt"] ? "Revised reply" : "Unexpected context"
+        }
+        return "Reply to " + prompt
       }
       if prompt == "Is it easing?" {
         return "The storm is easing."

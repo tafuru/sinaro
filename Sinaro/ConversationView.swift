@@ -12,6 +12,9 @@ struct ConversationView: View {
   @State private var scrollPosition = ScrollPosition(idType: UUID.self)
   @State private var isNearConversationEnd = true
   @State private var draft = ""
+  @FocusState private var composerFocused: Bool
+  @State private var editing: MessageEdit?
+  @State private var confirmsReplacement = false
   @State private var issue: ConversationIssue?
   @State private var repeatedIssueCount = 0
   @State private var isGenerating = false
@@ -20,9 +23,9 @@ struct ConversationView: View {
   private static let typingIndicatorID = UUID()
 
   private let model = SystemLanguageModel.default
-  private let testResponse: ((String) async throws -> String)?
+  private let testResponse: ((String, [String]) async throws -> String)?
 
-  init(testResponse: ((String) async throws -> String)? = nil) {
+  init(testResponse: ((String, [String]) async throws -> String)? = nil) {
     self.testResponse = testResponse
   }
 
@@ -67,7 +70,7 @@ struct ConversationView: View {
         ScrollView {
           LazyVStack(alignment: .leading, spacing: 16) {
             ForEach(entries) { entry in
-              entryView(entry.content)
+              entryView(entry)
             }
             if isGenerating {
               typingIndicator
@@ -94,6 +97,12 @@ struct ConversationView: View {
       .background(Color(uiColor: .systemBackground))
       .navigationTitle("吹雪の山小屋")
       .navigationBarTitleDisplayMode(.inline)
+      .alert("この発言から会話をやり直しますか？", isPresented: $confirmsReplacement) {
+        Button("戻る", role: .cancel) {}
+        Button("再送して置き換える", role: .destructive, action: send)
+      } message: {
+        Text("新しい返答が届くと、この発言から先のやり取りが置き換わります。")
+      }
       .toolbar {
         ToolbarItem(placement: .principal) {
           VStack(spacing: 1) {
@@ -143,14 +152,33 @@ struct ConversationView: View {
         issueBanner(issue)
       }
 
+      if editing != nil {
+        HStack {
+          Label("発言を編集中", systemImage: "pencil")
+            .font(.footnote.weight(.semibold))
+          Spacer()
+          Button("編集を取り消す", action: cancelEditing)
+            .font(.footnote)
+            .disabled(isGenerating)
+        }
+        .foregroundStyle(secondaryText)
+      }
+
       HStack(alignment: .bottom, spacing: 8) {
         TextField("メッセージ", text: $draft, axis: .vertical)
           .lineLimit(1...4)
+          .focused($composerFocused)
           .padding(.vertical, 11)
           .tint(sendAccent)
           .accessibilityIdentifier("conversation-input")
 
-        Button(action: send) {
+        Button {
+          if editing == nil {
+            send()
+          } else {
+            confirmsReplacement = true
+          }
+        } label: {
           Image(systemName: "arrow.up")
             .font(.system(size: 16, weight: .semibold))
             .foregroundStyle(canSend ? Color.white : secondaryText)
@@ -160,7 +188,7 @@ struct ConversationView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("送信")
+        .accessibilityLabel(editing == nil ? "送信" : "再送")
         .disabled(!canSend)
       }
       .padding(.leading, 14)
@@ -210,8 +238,8 @@ struct ConversationView: View {
   }
 
   @ViewBuilder
-  private func entryView(_ content: ConversationEntry.Content) -> some View {
-    switch content {
+  private func entryView(_ entry: ConversationEntry) -> some View {
+    switch entry.content {
     case .narration(let text):
       Text(text)
         .font(.subheadline)
@@ -235,24 +263,71 @@ struct ConversationView: View {
         }
 
         VStack(alignment: isPlayer ? .trailing : .leading, spacing: 4) {
-          Text(speaker.rawValue)
-            .font(.caption)
-            .foregroundStyle(secondaryText)
-          Text(text)
-            .foregroundStyle(isPlayer ? Color.primary : characterText)
-            .textSelection(.enabled)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
-            .background(isPlayer ? playerBubble : characterBubble, in: .rect(cornerRadius: 14))
+          VStack(alignment: isPlayer ? .trailing : .leading, spacing: 4) {
+            Text(speaker.rawValue)
+              .font(.caption)
+              .foregroundStyle(secondaryText)
+            Text(text)
+              .foregroundStyle(isPlayer ? Color.primary : characterText)
+              .textSelection(.enabled)
+              .padding(.horizontal, 12)
+              .padding(.vertical, 9)
+              .background(isPlayer ? playerBubble : characterBubble, in: .rect(cornerRadius: 14))
+          }
+          .accessibilityElement(children: .combine)
+          .accessibilityIdentifier(isPlayer ? "player-dialogue" : "character-dialogue")
+
+          if isPlayer {
+            HStack(spacing: 0) {
+              messageAction("コピー", icon: "document.on.document") {
+                UIPasteboard.general.string = text
+                AccessibilityNotification.Announcement("発言をコピーしました").post()
+              }
+              .accessibilityIdentifier("copy-player-message")
+
+              messageAction("編集", icon: "pencil") {
+                beginEditing(entry.id, text: text)
+              }
+              .accessibilityIdentifier("edit-player-message")
+              .disabled(isGenerating)
+            }
+          }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier(isPlayer ? "player-dialogue" : "character-dialogue")
 
         if !isPlayer {
           Spacer(minLength: 36)
         }
       }
     }
+  }
+
+  private func messageAction(
+    _ title: String, icon: String, action: @escaping () -> Void
+  ) -> some View {
+    Button(action: action) {
+      Image(systemName: icon)
+        .font(.footnote)
+        .foregroundStyle(secondaryText)
+        .frame(width: 44, height: 36)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(title)
+  }
+
+  private func beginEditing(_ id: UUID, text: String) {
+    editing = MessageEdit(id: id, previousDraft: editing?.previousDraft ?? draft)
+    issue = nil
+    draft = text
+    composerFocused = true
+  }
+
+  private func cancelEditing() {
+    guard let editing else { return }
+    draft = editing.previousDraft
+    self.editing = nil
+    issue = nil
+    composerFocused = false
   }
 
   private func send() {
@@ -268,8 +343,14 @@ struct ConversationView: View {
       return
     }
 
+    if let editing, let index = entries.firstIndex(where: { $0.id == editing.id }) {
+      resend(submitted, replacingAt: index, after: Array(entries.prefix(index)), edit: editing)
+      return
+    }
+
     isGenerating = true
     issue = nil
+    composerFocused = false
     entries.append(ConversationEntry(content: .dialogue(.player, submitted)))
     let originalDraft = draft
     draft = ""
@@ -294,20 +375,55 @@ struct ConversationView: View {
     }
   }
 
+  private func resend(
+    _ submitted: String, replacingAt index: Int, after prefix: [ConversationEntry],
+    edit: MessageEdit
+  ) {
+    isGenerating = true
+    issue = nil
+    composerFocused = false
+
+    Task {
+      defer { isGenerating = false }
+      do {
+        let response: String
+        if let testResponse {
+          response = try await testResponse(submitted, prefix.compactMap(\.playerText))
+        } else {
+          let instructions = Transcript.Entry.instructions(
+            .init(segments: [.text(.init(content: Self.instructions))], toolDefinitions: []))
+          let priorTurns = prefix.drop(while: { $0.playerText == nil }).compactMap(\.turnEntry)
+          let editedSession = LanguageModelSession(
+            model: model, transcript: Transcript(entries: [instructions] + priorTurns))
+          response = try await editedSession.respond(to: submitted).content
+          session = editedSession
+        }
+
+        let reply = ConversationEntry(content: .dialogue(.character, response))
+        entries.replaceSubrange(
+          index..., with: [ConversationEntry(content: .dialogue(.player, submitted)), reply])
+        draft = edit.previousDraft
+        editing = nil
+        scrollPosition.scrollTo(id: reply.id, anchor: .top)
+      } catch {
+        issue = unavailableMessage() ?? generationMessage(for: error)
+      }
+    }
+  }
+
+  private static let instructions = """
+    あなたはユキ。雪山にある山小屋の番人です。
+    訪ねてきた旅人と、落ち着いた親しみのある口調で日本語で会話してください。
+    旅人の直前までの発言を踏まえ、返答は短く、ユキとしての発言だけにしてください。
+    """
+
   private func respond(to submitted: String) async throws -> String {
     if let testResponse {
-      return try await testResponse(submitted)
+      return try await testResponse(submitted, entries.dropLast().compactMap(\.playerText))
     }
 
     let session =
-      self.session
-      ?? LanguageModelSession(
-        model: model,
-        instructions: """
-          あなたはユキ。雪山にある山小屋の番人です。
-          訪ねてきた旅人と、落ち着いた親しみのある口調で日本語で会話してください。
-          旅人の直前までの発言を踏まえ、返答は短く、ユキとしての発言だけにしてください。
-          """)
+      self.session ?? LanguageModelSession(model: model, instructions: Self.instructions)
     self.session = session
 
     let priorTranscript = session.transcript
@@ -401,6 +517,11 @@ struct ConversationView: View {
     case player = "あなた"
   }
 
+  private struct MessageEdit {
+    let id: UUID
+    let previousDraft: String
+  }
+
   private struct ConversationEntry: Identifiable {
     enum Content {
       case narration(String)
@@ -409,5 +530,22 @@ struct ConversationView: View {
 
     let id = UUID()
     let content: Content
+
+    var playerText: String? {
+      if case .dialogue(.player, let text) = content { return text }
+      return nil
+    }
+
+    var turnEntry: Transcript.Entry? {
+      switch content {
+      case .dialogue(.player, let text):
+        .prompt(.init(segments: [.text(.init(content: text))]))
+      case .dialogue(.character, let text):
+        .response(.init(assetIDs: [], segments: [.text(.init(content: text))]))
+      case .narration:
+        nil
+      }
+    }
+
   }
 }
