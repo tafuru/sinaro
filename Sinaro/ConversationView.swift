@@ -12,6 +12,7 @@ struct ConversationView: View {
   @State private var scrollPosition = ScrollPosition(idType: UUID.self)
   @State private var isNearConversationEnd = true
   @State private var draft = ""
+  @FocusState private var composerFocused: Bool
   @State private var issue: ConversationIssue?
   @State private var repeatedIssueCount = 0
   @State private var isGenerating = false
@@ -81,6 +82,11 @@ struct ConversationView: View {
           .padding(.vertical, 12)
           .frame(maxWidth: .infinity)
         }
+        .contentShape(Rectangle())
+        .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
+        .onScrollPhaseChange { _, phase in
+          if phase == .interacting { composerFocused = false }
+        }
         .accessibilityIdentifier("conversation-history")
         .scrollPosition($scrollPosition)
         .onScrollGeometryChange(for: Bool.self) { geometry in
@@ -145,6 +151,7 @@ struct ConversationView: View {
 
       HStack(alignment: .bottom, spacing: 8) {
         TextField("メッセージ", text: $draft, axis: .vertical)
+          .focused($composerFocused)
           .lineLimit(1...4)
           .padding(.vertical, 11)
           .tint(sendAccent)

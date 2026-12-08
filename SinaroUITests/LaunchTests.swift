@@ -30,6 +30,58 @@ final class LaunchTests: XCTestCase {
   }
 
   @MainActor
+  func testTappingConversationDismissesKeyboardAndKeepsDraft() {
+    let app = XCUIApplication()
+    app.launch()
+
+    let input = app.descendants(matching: .any)["conversation-input"]
+    let keyboard = app.keyboards.firstMatch
+    let conversation = app.scrollViews["conversation-history"]
+    input.tap()
+    XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+    input.typeText("A draft")
+    app.descendants(matching: .any)["character-dialogue"].tap()
+    XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+    XCTAssertEqual(input.value as? String, "A draft")
+
+    input.tap()
+    XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+    conversation.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75)).tap()
+    XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+    XCTAssertEqual(input.value as? String, "A draft")
+  }
+
+  @MainActor
+  func testDraggingConversationDismissesKeyboardWithoutJumpingToLatest() {
+    let app = XCUIApplication()
+    app.launchArguments.append("-ui-test-long-reply")
+    app.launch()
+
+    let input = app.descendants(matching: .any)["conversation-input"]
+    let keyboard = app.keyboards.firstMatch
+    let conversation = app.scrollViews["conversation-history"]
+    input.tap()
+    input.typeText("What about the storm?")
+    app.buttons["送信"].tap()
+    finishTestReply(in: app)
+    let reply = app.descendants(matching: .any).matching(identifier: "character-dialogue")
+      .matching(NSPredicate(format: "label CONTAINS %@", "The storm is still")).firstMatch
+    XCTAssertTrue(reply.waitForExistence(timeout: 6))
+
+    input.tap()
+    XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+    input.typeText("A draft")
+    let previousReplyTop = reply.frame.minY
+    let start = conversation.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+    let end = conversation.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+    start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0)
+    XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+    XCTAssertLessThan(reply.frame.minY, previousReplyTop)
+    XCTAssertGreaterThan(reply.frame.maxY, conversation.frame.maxY)
+    XCTAssertEqual(input.value as? String, "A draft")
+  }
+
+  @MainActor
   func testFailedReplyCanBeRetriedWithoutShiftingConversation() {
     let app = XCUIApplication()
     app.launchArguments.append("-ui-test-failed-reply")
