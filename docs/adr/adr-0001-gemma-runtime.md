@@ -22,13 +22,14 @@ Sinaro では、日本語ロールプレイの途中で Apple Intelligence か�
 
 - **推論エンジンは LiteRT-LM 0.20.1 の Metal GPU / FP16 を採用する。** iPhone Duo の標準署名で E4B を読み込めて、約1万トークンの入力をピーク約1.5 GBで処理できた。
 - **E4B は非公式の RoPE 修正版を採用する。** 同じ条件で各版を1回ずつ比較したところ、約4,000トークンでは両版が照会番号に正答した。約1万トークンではピークメモリがほぼ同じで、番号を正確に転記できたのは修正版だけだった。現在地は両版とも正しく扱えた。採用の根拠は、この条件で履歴中の数値を正確に取り出せたことにある。[実機比較](https://github.com/tafuru/sinaro/issues/24)
-- **E2B の確認範囲は短い履歴での推論に限る。** E2B も RoPE 修正版を組み込み、iPhone Duo に転送したファイルを Sinaro と同じ推論経路で読み込むと、履歴中の名前を正しく回答した。約1万トークンでの公式版との比較と、アプリ内での実ファイル取得と中断後の復帰は未検証。[実装と検証](https://github.com/tafuru/sinaro/pull/26)
+- **E2B は非公式の RoPE 修正版を採用する。** iPhone Duo でアプリ内から E2B の実ファイルを取得して検証でき、Sinaro と同じ推論経路では短い履歴中の名前を正しく回答できた。採用の根拠は、この端末での取得と短い履歴での推論結果にある。
 
 ## Consequences
 
 ### Positive
 
 - **POS-001** — iPhone Duo の Sinaro 本体で、機内モードのまま Apple Intelligence から Gemma 4 E4B に切り替えて会話を継続できた。
+- **POS-002** — iPhone Duo の検証用ビルドでは、E2B のダウンロードをキャンセルして再試行できた。E2B・E4B ともに、ホーム画面から戻った後や転送中にアプリを再起動した後も取得を完了でき、取得済みのモデルと選択は再起動後も保持された。
 
 ### Negative
 
@@ -57,3 +58,4 @@ Sinaro では、日本語ロールプレイの途中で Apple Intelligence か�
 - **REF-001** — [Issue #24 の実機比較](https://github.com/tafuru/sinaro/issues/24)
 - **REF-002** — [PR #26 の実装と検証](https://github.com/tafuru/sinaro/pull/26)
 - **REF-003** — [LiteRT-LM の FP16 位置精度に関する上流報告](https://github.com/google-ai-edge/LiteRT-LM/issues/3913)
+- **REF-004** — [Issue #20 の iPhone Duo 受け入れ検証](https://github.com/tafuru/sinaro/issues/20#検証記録)
