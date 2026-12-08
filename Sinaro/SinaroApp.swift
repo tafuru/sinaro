@@ -10,7 +10,7 @@ struct SinaroApp: App {
     WindowGroup {
       #if DEBUG
         if testReplies.isActive {
-          ConversationView(testResponse: testReplies.respond)
+          ConversationView(scenario: .mountainLodge, testResponse: testReplies.respond)
             .overlay(alignment: .topTrailing) {
               if testReplies.canFinish {
                 Button("Finish test reply", action: testReplies.finish)
@@ -19,10 +19,10 @@ struct SinaroApp: App {
               }
             }
         } else {
-          ConversationView()
+          ConversationView(scenario: .mountainLodge)
         }
       #else
-        ConversationView()
+        ConversationView(scenario: .mountainLodge)
       #endif
     }
   }

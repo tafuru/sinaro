@@ -4,11 +4,7 @@ import SwiftUI
 struct ConversationView: View {
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var entries: [ConversationEntry] = [
-    ConversationEntry(content: .narration("扉を開けると、薪のはぜる音がした。")),
-    ConversationEntry(
-      content: .dialogue(.character, "いらっしゃい。外は冷えただろう。ここで少し休んでいくかい？")),
-  ]
+  @State private var entries: [ConversationEntry]
   @State private var scrollPosition = ScrollPosition(idType: UUID.self)
   @State private var isNearConversationEnd = true
   @State private var draft = ""
@@ -19,11 +15,17 @@ struct ConversationView: View {
 
   private static let typingIndicatorID = UUID()
 
+  private let scenario: Scenario
   private let model = SystemLanguageModel.default
   private let testResponse: ((String) async throws -> String)?
 
-  init(testResponse: ((String) async throws -> String)? = nil) {
+  init(scenario: Scenario, testResponse: ((String) async throws -> String)? = nil) {
+    self.scenario = scenario
     self.testResponse = testResponse
+    _entries = State(initialValue: [
+      ConversationEntry(content: .narration(scenario.openingNarration)),
+      ConversationEntry(content: .dialogue(.character, scenario.openingDialogue)),
+    ])
   }
 
   // macOS の標準コントロールアクセントを iPhone でも再現する。
@@ -92,15 +94,15 @@ struct ConversationView: View {
         composer
       }
       .background(Color(uiColor: .systemBackground))
-      .navigationTitle("吹雪の山小屋")
+      .navigationTitle(scenario.title)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .principal) {
           VStack(spacing: 1) {
-            Text("吹雪の山小屋")
+            Text(scenario.title)
               .font(.headline)
               .accessibilityAddTraits(.isHeader)
-            Text("ユキ · 山小屋の番人")
+            Text("\(scenario.characterName) · \(scenario.characterRole)")
               .font(.caption)
               .foregroundStyle(secondaryText)
           }
@@ -111,7 +113,7 @@ struct ConversationView: View {
 
   private var typingIndicator: some View {
     VStack(alignment: .leading, spacing: 4) {
-      Text(Speaker.character.rawValue)
+      Text(scenario.characterName)
         .font(.caption)
         .foregroundStyle(secondaryText)
 
@@ -133,7 +135,7 @@ struct ConversationView: View {
       .fixedSize(horizontal: true, vertical: false)
     }
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel("ユキが返信を考えています")
+    .accessibilityLabel("\(scenario.characterName)が返信を考えています")
     .accessibilityIdentifier("conversation-waiting")
   }
 
@@ -235,7 +237,7 @@ struct ConversationView: View {
         }
 
         VStack(alignment: isPlayer ? .trailing : .leading, spacing: 4) {
-          Text(speaker.rawValue)
+          Text(isPlayer ? "あなた" : scenario.characterName)
             .font(.caption)
             .foregroundStyle(secondaryText)
           Text(text)
@@ -300,14 +302,7 @@ struct ConversationView: View {
     }
 
     let session =
-      self.session
-      ?? LanguageModelSession(
-        model: model,
-        instructions: """
-          あなたはユキ。雪山にある山小屋の番人です。
-          訪ねてきた旅人と、落ち着いた親しみのある口調で日本語で会話してください。
-          旅人の直前までの発言を踏まえ、返答は短く、ユキとしての発言だけにしてください。
-          """)
+      self.session ?? LanguageModelSession(model: model, instructions: scenario.instructions)
     self.session = session
 
     let priorTranscript = session.transcript
@@ -396,9 +391,9 @@ struct ConversationView: View {
     }
   }
 
-  private enum Speaker: String {
-    case character = "ユキ"
-    case player = "あなた"
+  private enum Speaker {
+    case character
+    case player
   }
 
   private struct ConversationEntry: Identifiable {
