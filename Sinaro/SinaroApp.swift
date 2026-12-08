@@ -14,7 +14,7 @@ struct SinaroApp: App {
     WindowGroup {
       #if DEBUG
         if let testLibrary {
-          ConversationView(library: testLibrary) { model, _, history in
+          ConversationView(scenario: .mountainLodge, library: testLibrary) { model, _, history in
             if model == .apple { return "Apple reply" }
             if ProcessInfo.processInfo.arguments.contains("-ui-test-gemma-insufficient-memory") {
               throw GemmaModel.LoadError.insufficientMemory
@@ -24,7 +24,7 @@ struct SinaroApp: App {
               ? "Gemma remembers Aoi" : "Gemma received no history"
           }
         } else if testReplies.isActive {
-          ConversationView { _, prompt, _ in
+          ConversationView(scenario: .mountainLodge) { _, prompt, _ in
             try await testReplies.respond(to: prompt)
           }
           .overlay(alignment: .topTrailing) {
@@ -35,10 +35,10 @@ struct SinaroApp: App {
             }
           }
         } else {
-          ConversationView()
+          ConversationView(scenario: .mountainLodge)
         }
       #else
-        ConversationView()
+        ConversationView(scenario: .mountainLodge)
       #endif
     }
   }
