@@ -166,6 +166,7 @@ struct ModelManagementView: View {
       HStack(spacing: 0) {
         modelLabel(model, detail: detail)
         Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+          .contentTransition(.identity)
           .font(.title3)
           .foregroundStyle(selected ? Color.accentColor : Color.secondary)
           .frame(width: 44, height: 44)
@@ -174,6 +175,7 @@ struct ModelManagementView: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.borderless)
+    .animation(nil, value: selected)
     .accessibilityAddTraits(selected ? .isSelected : [])
   }
 
