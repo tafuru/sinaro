@@ -2,6 +2,7 @@ import FoundationModels
 import SwiftUI
 
 struct ConversationView: View {
+  @Environment(\.scenePhase) private var scenePhase
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var entries: [ConversationEntry]
@@ -12,20 +13,30 @@ struct ConversationView: View {
   @State private var repeatedIssueCount = 0
   @State private var isGenerating = false
   @State private var session: LanguageModelSession?
+  @State private var appleTurnCount = 0
+  @State private var history: [ConversationTurn] = []
+  @State private var showsModelManagement = false
+  @FocusState private var composerFocused: Bool
+  @State private var library: ModelLibrary
 
   private static let typingIndicatorID = UUID()
 
   private let scenario: Scenario
   private let model = SystemLanguageModel.default
-  private let testResponse: ((String) async throws -> String)?
+  private let testResponse:
+    ((ConversationModel, String, [ConversationTurn]) async throws -> String)?
 
-  init(scenario: Scenario, testResponse: ((String) async throws -> String)? = nil) {
+  init(
+    scenario: Scenario, library: ModelLibrary = .shared,
+    testResponse: ((ConversationModel, String, [ConversationTurn]) async throws -> String)? = nil
+  ) {
     self.scenario = scenario
-    self.testResponse = testResponse
     _entries = State(initialValue: [
       ConversationEntry(content: .narration(scenario.openingNarration)),
       ConversationEntry(content: .dialogue(.character, scenario.openingDialogue)),
     ])
+    _library = State(initialValue: library)
+    self.testResponse = testResponse
   }
 
   // macOS の標準コントロールアクセントを iPhone でも再現する。
@@ -64,50 +75,92 @@ struct ConversationView: View {
   }
 
   var body: some View {
-    NavigationStack {
-      VStack(spacing: 0) {
-        ScrollView {
-          LazyVStack(alignment: .leading, spacing: 16) {
-            ForEach(entries) { entry in
-              entryView(entry.content)
+    TabView(selection: $showsModelManagement) {
+      Tab("会話", systemImage: "bubble.left", value: false) {
+        NavigationStack {
+          conversation
+            .background(Color(uiColor: .systemBackground))
+            .navigationTitle(scenario.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+              ToolbarItem(placement: .principal) {
+                VStack(spacing: 1) {
+                  Text(scenario.title)
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                  Text("\(scenario.characterName) · \(scenario.characterRole)")
+                    .font(.caption)
+                    .foregroundStyle(secondaryText)
+                }
+              }
             }
-            if isGenerating {
-              typingIndicator
-                .id(Self.typingIndicatorID)
-            }
-          }
-          .scrollTargetLayout()
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .frame(maxWidth: 560, alignment: .leading)
-          .padding(.horizontal, 16)
-          .padding(.vertical, 12)
-          .frame(maxWidth: .infinity)
-        }
-        .accessibilityIdentifier("conversation-history")
-        .scrollPosition($scrollPosition)
-        .onScrollGeometryChange(for: Bool.self) { geometry in
-          geometry.contentSize.height - geometry.visibleRect.maxY <= 32
-        } action: { _, isNearEnd in
-          isNearConversationEnd = isNearEnd
-        }
-        .defaultScrollAnchor(.top, for: .alignment)
-        composer
-      }
-      .background(Color(uiColor: .systemBackground))
-      .navigationTitle(scenario.title)
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .principal) {
-          VStack(spacing: 1) {
-            Text(scenario.title)
-              .font(.headline)
-              .accessibilityAddTraits(.isHeader)
-            Text("\(scenario.characterName) · \(scenario.characterRole)")
-              .font(.caption)
-              .foregroundStyle(secondaryText)
-          }
         }
       }
+
+      Tab("モデル", systemImage: "square.stack", value: true) {
+        NavigationStack {
+          ModelManagementView(library: library)
+            .navigationTitle("モデル管理")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+              ToolbarItem(placement: .principal) {
+                Text("モデル管理")
+                  .font(.headline)
+                  .accessibilityAddTraits(.isHeader)
+              }
+            }
+        }
+      }
+    }
+    .onChange(of: showsModelManagement) { _, showModels in
+      if showModels { composerFocused = false }
+    }
+    .task(id: scenePhase) {
+      if scenePhase == .active, testResponse == nil {
+        await library.prepareForUse()
+      }
+    }
+  }
+
+  private func openModelManagement() {
+    composerFocused = false
+    showsModelManagement = true
+  }
+
+  // 画面を切り替えても会話のスクロール位置と入力欄を保持する。
+  private var conversation: some View {
+    VStack(spacing: 0) {
+      ScrollView {
+        LazyVStack(alignment: .leading, spacing: 16) {
+          ForEach(entries) { entry in
+            entryView(entry.content)
+          }
+          if isGenerating {
+            typingIndicator
+              .id(Self.typingIndicatorID)
+          }
+        }
+        .scrollTargetLayout()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: 560, alignment: .leading)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity)
+      }
+      .contentShape(Rectangle())
+      .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
+      .onScrollPhaseChange { _, phase in
+        if phase == .interacting { composerFocused = false }
+      }
+      .accessibilityIdentifier("conversation-history")
+      .scrollPosition($scrollPosition)
+      .onScrollGeometryChange(for: Bool.self) { geometry in
+        geometry.contentSize.height - geometry.visibleRect.maxY <= 32
+      } action: { _, isNearEnd in
+        isNearConversationEnd = isNearEnd
+      }
+      .defaultScrollAnchor(.top, for: .alignment)
+      composer
     }
   }
 
@@ -145,9 +198,29 @@ struct ConversationView: View {
         issueBanner(issue)
       }
 
+      Menu {
+        Button(ConversationModel.apple.title) { library.select(.apple) }
+          .disabled(unavailableMessage() != nil)
+        ForEach(ConversationModel.downloadable) { choice in
+          Button(choice.title) {
+            if library.download(for: choice)?.downloadState == .ready {
+              library.select(choice)
+            } else {
+              openModelManagement()
+            }
+          }
+        }
+        Button("モデル管理", systemImage: "square.stack", action: openModelManagement)
+      } label: {
+        Label(library.selected.title, systemImage: "chevron.up.chevron.down")
+          .font(.footnote)
+      }
+      .accessibilityIdentifier("conversation-model-picker")
+
       HStack(alignment: .bottom, spacing: 8) {
         TextField("メッセージ", text: $draft, axis: .vertical)
           .lineLimit(1...4)
+          .focused($composerFocused)
           .padding(.vertical, 11)
           .tint(sendAccent)
           .accessibilityIdentifier("conversation-input")
@@ -261,7 +334,8 @@ struct ConversationView: View {
     let submitted = prompt
     guard !submitted.isEmpty, !isGenerating else { return }
 
-    if let unavailable = unavailableMessage() {
+    let selectedModel = library.selected
+    if selectedModel == .apple, let unavailable = unavailableMessage() {
       if issue == unavailable {
         repeatedIssueCount += 1
         AccessibilityNotification.Announcement(unavailable.message.title).post()
@@ -281,7 +355,8 @@ struct ConversationView: View {
       defer { isGenerating = false }
 
       do {
-        let response = try await respond(to: submitted)
+        let response = try await respond(to: submitted, using: selectedModel)
+        history.append(ConversationTurn(prompt: submitted, reply: response))
         let reply = ConversationEntry(content: .dialogue(.character, response))
         entries.append(reply)
         if isNearConversationEnd {
@@ -291,26 +366,50 @@ struct ConversationView: View {
       } catch {
         entries.removeLast()
         draft = originalDraft
-        issue = unavailableMessage() ?? generationMessage(for: error)
+        issue =
+          (selectedModel == .apple ? unavailableMessage() : nil)
+          ?? generationMessage(for: error)
       }
     }
   }
 
-  private func respond(to submitted: String) async throws -> String {
+  private func respond(to submitted: String, using selected: ConversationModel) async throws
+    -> String
+  {
     if let testResponse {
-      return try await testResponse(submitted)
+      return try await testResponse(selected, submitted, history)
+    }
+    if selected != .apple {
+      // モデルを切り替えるときは、最後に確定した会話履歴から文脈を作る。
+      session = nil
+      return try await library.respond(
+        to: submitted, using: selected, instructions: scenario.instructions, history: history)
     }
 
-    let session =
-      self.session ?? LanguageModelSession(model: model, instructions: scenario.instructions)
-    self.session = session
-
-    let priorTranscript = session.transcript
+    await library.releaseGemma()
+    let appleSession: LanguageModelSession
+    if let session, appleTurnCount == history.count {
+      appleSession = session
+    } else {
+      let instructions = Transcript.Entry.instructions(
+        .init(segments: [.text(.init(content: scenario.instructions))], toolDefinitions: []))
+      let turns = history.flatMap { turn -> [Transcript.Entry] in
+        [
+          .prompt(.init(segments: [.text(.init(content: turn.prompt))])),
+          .response(.init(assetIDs: [], segments: [.text(.init(content: turn.reply))])),
+        ]
+      }
+      appleSession = LanguageModelSession(
+        model: model, transcript: Transcript(entries: [instructions] + turns))
+    }
     do {
-      return try await session.respond(to: submitted).content
+      let reply = try await appleSession.respond(to: submitted).content
+      session = appleSession
+      appleTurnCount = history.count + 1
+      return reply
     } catch {
-      // 失敗した発言が再送時に重複しないよう、送信前の履歴に戻す。
-      self.session = LanguageModelSession(model: model, transcript: priorTranscript)
+      // 失敗した発言は確定済みの履歴に追加されないため、次の送信で履歴から復元する。
+      session = nil
       throw error
     }
   }
@@ -337,6 +436,13 @@ struct ConversationView: View {
   }
 
   private func generationMessage(for error: any Error) -> ConversationIssue {
+    if case GemmaModel.LoadError.contextLimitExceeded = error {
+      return .gemmaContextLimitExceeded
+    }
+    if case GemmaModel.LoadError.insufficientMemory = error {
+      return .gemmaInsufficientMemory
+    }
+
     if #available(iOS 27.0, *), let modelError = error as? LanguageModelError {
       switch modelError {
       case .guardrailViolation, .refusal:
@@ -369,6 +475,8 @@ struct ConversationView: View {
     case modelUnavailable
     case refused
     case conversationTooLong
+    case gemmaContextLimitExceeded
+    case gemmaInsufficientMemory
     case generationFailed
 
     var message: (title: String, detail: String) {
@@ -385,6 +493,10 @@ struct ConversationView: View {
         ("この内容には応答できませんでした", "文面を変えてお試しください。")
       case .conversationTooLong:
         ("会話が長くなりました", "メッセージを短くするか、アプリを開き直してください。")
+      case .gemmaContextLimitExceeded:
+        ("Gemma の会話の上限に達しました", "メッセージを短くするか、モデルを切り替えてください。")
+      case .gemmaInsufficientMemory:
+        ("Gemma を読み込むためのメモリが不足しています", "入力欄のモデルメニューから Apple Intelligenceに切り替えられます。")
       case .generationFailed:
         ("返信を生成できませんでした", "もう一度お試しください。")
       }
