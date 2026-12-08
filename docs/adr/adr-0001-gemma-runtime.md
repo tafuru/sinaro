@@ -2,7 +2,7 @@
 title: "ADR-0001: Gemma の推論に LiteRT-LM を使う"
 status: "Accepted"
 date: "2026-12-08"
-authors: "Sinaro メンテナー"
+authors: "Takahiro Furukawa (tafuru)"
 tags: ["architecture", "decision", "inference"]
 supersedes: ""
 superseded_by: ""

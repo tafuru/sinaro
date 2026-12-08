@@ -2,7 +2,7 @@
 title: "ADR-NNNN: <決定事項>"
 status: "Proposed"
 date: "YYYY-MM-DD"
-authors: "<判断に関わった人または役割>"
+authors: "<氏名（GitHub ユーザー名）>"
 tags: ["architecture", "decision"]
 supersedes: ""
 superseded_by: ""
