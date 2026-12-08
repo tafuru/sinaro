@@ -57,8 +57,7 @@ actor GemmaModel {
     loaded = nil
     try Task.checkCancellation()
     ExperimentalFlags.optIntoExperimentalAPIs()
-    let cache = URL.cachesDirectory.appending(
-      path: "LiteRT-LM/\(file.deletingLastPathComponent().lastPathComponent)")
+    let cache = ModelStorage.app.cache(for: file.deletingLastPathComponent())
     try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
     let config = try EngineConfig(
       modelPath: file.path(percentEncoded: false), backend: .gpu, maxNumTokens: Self.contextLimit,

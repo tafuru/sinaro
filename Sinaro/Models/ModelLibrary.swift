@@ -34,6 +34,7 @@ final class ModelLibrary {
 
   private(set) var selected: ConversationModel = .apple
   private var activeModel: ConversationModel?
+  private var removingModels: Set<ConversationModel> = []
   #if DEBUG
     private var isTesting = false
   #endif
@@ -61,7 +62,9 @@ final class ModelLibrary {
   }
 
   func select(_ model: ConversationModel) {
-    guard model == .apple || download(for: model)?.downloadState == .ready else { return }
+    guard !removingModels.contains(model),
+      model == .apple || download(for: model)?.downloadState == .ready
+    else { return }
     selected = model
     #if DEBUG
       if isTesting { return }
@@ -71,22 +74,34 @@ final class ModelLibrary {
 
   func prepareForUse() async {
     for download in downloads.values { await download.prepareForUse() }
+    #if DEBUG
+      if isTesting { return }
+    #endif
+    // 各モデルの復元が済んだ時点で、転送中と検証待ちの両方を保護する。
+    ModelStorage.app.discardOrphanedTransfers(
+      keeping: Set(downloads.values.compactMap(\.activeBatch)))
   }
 
-  func canRemove(_ model: ConversationModel) -> Bool { activeModel != model }
+  func canRemove(_ model: ConversationModel) -> Bool {
+    activeModel != model && !removingModels.contains(model)
+  }
 
   func remove(_ model: ConversationModel) async throws {
     guard canRemove(model), let download = download(for: model) else { return }
+    removingModels.insert(model)
+    defer { removingModels.remove(model) }
+    await engine.unload(file: download.files.modelURL(in: download.installed))
     try download.removeFiles()
     if selected == model { select(.apple) }
-    await engine.unload(file: download.files.modelURL(in: download.installed))
   }
 
   func respond(
     to prompt: String, using model: ConversationModel, instructions: String,
     history: [ConversationTurn]
   ) async throws -> String {
-    guard let download = download(for: model), download.downloadState == .ready else {
+    guard !removingModels.contains(model),
+      let download = download(for: model), download.downloadState == .ready
+    else {
       throw URLError(.fileDoesNotExist)
     }
     activeModel = model
@@ -128,7 +143,7 @@ final class ModelDownload: NSObject, URLSessionDownloadDelegate {
   let files: GemmaFiles
   private let preferences = UserDefaults.standard
   private var pendingKey: String { "gemma-download-\(files.revision)" }
-  private var activeBatch: String?
+  private(set) var activeBatch: String?
   private var bytesReceived: [String: Int64] = [:]
   private var verification: Task<Void, Never>?
   private var completionHandler: (() -> Void)?
@@ -144,7 +159,7 @@ final class ModelDownload: NSObject, URLSessionDownloadDelegate {
   private(set) var downloadState: DownloadState = .notDownloaded
 
   private var libraryDirectory: URL {
-    URL.applicationSupportDirectory.appending(path: "Models", directoryHint: .isDirectory)
+    ModelStorage.app.library
   }
 
   var installed: URL {
@@ -152,7 +167,7 @@ final class ModelDownload: NSObject, URLSessionDownloadDelegate {
   }
 
   private func staging(_ batch: String) -> URL {
-    libraryDirectory.appending(path: "incoming-\(batch)", directoryHint: .isDirectory)
+    ModelStorage.app.staging(batch)
   }
 
   init(files: GemmaFiles, backgroundIdentifier: String) {
@@ -266,7 +281,7 @@ final class ModelDownload: NSObject, URLSessionDownloadDelegate {
         return
       }
     #endif
-    try FileManager.default.removeItem(at: installed)
+    try ModelStorage.app.removeModel(at: installed)
     downloadState = .notDownloaded
   }
 
