@@ -193,7 +193,7 @@ struct ConversationView: View {
 
       Menu {
         Button(ConversationModel.apple.title) { library.select(.apple) }
-          .disabled(!model.isAvailable)
+          .disabled(unavailableMessage() != nil)
         ForEach(ConversationModel.downloadable) { choice in
           Button(choice.title) {
             if library.download(for: choice)?.downloadState == .ready {
