@@ -435,6 +435,9 @@ struct ConversationView: View {
   }
 
   private func generationMessage(for error: any Error) -> ConversationIssue {
+    if case GemmaModel.LoadError.contextLimitExceeded = error {
+      return .gemmaContextLimitExceeded
+    }
     if case GemmaModel.LoadError.insufficientMemory = error {
       return .gemmaInsufficientMemory
     }
@@ -471,6 +474,7 @@ struct ConversationView: View {
     case modelUnavailable
     case refused
     case conversationTooLong
+    case gemmaContextLimitExceeded
     case gemmaInsufficientMemory
     case generationFailed
 
@@ -488,6 +492,8 @@ struct ConversationView: View {
         ("この内容には応答できませんでした", "文面を変えてお試しください。")
       case .conversationTooLong:
         ("会話が長くなりました", "メッセージを短くするか、アプリを開き直してください。")
+      case .gemmaContextLimitExceeded:
+        ("Gemma の会話の上限に達しました", "メッセージを短くするか、モデルを切り替えてください。")
       case .gemmaInsufficientMemory:
         ("Gemma を読み込むためのメモリが不足しています", "入力欄のモデルメニューから Apple Intelligenceに切り替えられます。")
       case .generationFailed:

@@ -1,8 +1,5 @@
 import Foundation
-import MLXLLM
-import MLXLMCommon
-import os
-import Tokenizers
+import LiteRTLM
 
 struct ConversationTurn: Sendable {
   let prompt: String
@@ -12,76 +9,65 @@ struct ConversationTurn: Sendable {
 actor GemmaModel {
   enum LoadError: Error {
     case insufficientMemory
+    case contextLimitExceeded
   }
 
-  private let logger = Logger(subsystem: "com.github.tafuru.sinaro", category: "Gemma")
-  private var loaded: (directory: URL, container: ModelContainer)?
+  // Duo の実機で検証したコンテキスト上限。入力と出力の両方を含む。
+  private static let contextLimit = 10_240
+  private var loaded: (file: URL, engine: Engine)?
 
-  func unload(at directory: URL? = nil) {
-    if directory == nil || loaded?.directory == directory {
+  func unload(file: URL? = nil) {
+    if file == nil || loaded?.file == file {
       loaded = nil
     }
   }
 
   func respond(
-    to prompt: String, instructions: String, history: [ConversationTurn], directory: URL,
-    minimumAvailableBytes: Int
+    to prompt: String, instructions: String, history: [ConversationTurn], file: URL
   ) async throws -> String {
-    let container = try await load(at: directory, minimumAvailableBytes: minimumAvailableBytes)
-    let messages: [Chat.Message] =
-      [.system(instructions)]
-      + history.flatMap {
-        [.user($0.prompt), .assistant($0.reply)]
+    do {
+      let engine = try await load(file: file)
+      let conversation = try await engine.createConversation(
+        with: ConversationConfig(
+          systemMessage: Message(instructions),
+          initialMessages: history.flatMap {
+            [Message($0.prompt), Message($0.reply, role: .model)]
+          }))
+      let response = try await conversation.sendMessage(
+        Message(prompt), maxOutputTokens: 256,
+        thinkingConfig: ThinkingConfig(enableThinking: false))
+      try Task.checkCancellation()
+      return response.toString
+    } catch let error as LiteRTLMError {
+      // 0.20.1 の Swift API では、ネイティブ層の詳細は文字列で渡される。
+      let detail = error.localizedDescription.lowercased()
+      if detail.contains("maximum number of tokens") || detail.contains("exceeds max_num_tokens") {
+        throw LoadError.contextLimitExceeded
       }
-    let session = ChatSession(
-      container, history: messages, generateParameters: .init(maxTokens: 256),
-      additionalContext: ["enable_thinking": false])
-    return try await session.respond(to: prompt)
-  }
-
-  private func load(at directory: URL, minimumAvailableBytes: Int) async throws -> ModelContainer {
-    if let loaded, loaded.directory == directory { return loaded.container }
-    // 機種のメモリ枠に対して、二つのモデルの重みを同時に保持しない。
-    loaded = nil
-    let available = os_proc_available_memory()
-    logger.notice("Gemma load memory budget: \(available, privacy: .public) bytes")
-    guard available >= minimumAvailableBytes else {
-      throw LoadError.insufficientMemory
+      if detail.contains("cannot allocate memory") || detail.contains("out of memory") {
+        throw LoadError.insufficientMemory
+      }
+      throw error
     }
-    let loaded = try await LLMModelFactory.shared.loadContainer(
-      from: directory, using: LocalTokenizerLoader())
-    logger.notice("Gemma weights loaded")
-    self.loaded = (directory, loaded)
-    return loaded
   }
-}
 
-private struct LocalTokenizerLoader: TokenizerLoader {
-  func load(from directory: URL) async throws -> any MLXLMCommon.Tokenizer {
-    LocalTokenizer(upstream: try await AutoTokenizer.from(modelFolder: directory))
-  }
-}
-
-private struct LocalTokenizer: MLXLMCommon.Tokenizer {
-  let upstream: any Tokenizers.Tokenizer
-
-  var bosToken: String? { upstream.bosToken }
-  var eosToken: String? { upstream.eosToken }
-  var unknownToken: String? { upstream.unknownToken }
-  func encode(text: String, addSpecialTokens: Bool) -> [Int] {
-    upstream.encode(text: text, addSpecialTokens: addSpecialTokens)
-  }
-  func decode(tokenIds: [Int], skipSpecialTokens: Bool) -> String {
-    upstream.decode(tokens: tokenIds, skipSpecialTokens: skipSpecialTokens)
-  }
-  func convertTokenToId(_ token: String) -> Int? { upstream.convertTokenToId(token) }
-  func convertIdToToken(_ id: Int) -> String? { upstream.convertIdToToken(id) }
-
-  func applyChatTemplate(
-    messages: [[String: any Sendable]], tools: [[String: any Sendable]]?,
-    additionalContext: [String: any Sendable]?
-  ) throws -> [Int] {
-    try upstream.applyChatTemplate(
-      messages: messages, tools: tools, additionalContext: additionalContext)
+  private func load(file: URL) async throws -> Engine {
+    if let loaded, loaded.file == file { return loaded.engine }
+    // 重みを同時に保持しないよう、別のモデルを読み込む前に解放する。
+    loaded = nil
+    try Task.checkCancellation()
+    ExperimentalFlags.optIntoExperimentalAPIs()
+    let cache = URL.cachesDirectory.appending(
+      path: "LiteRT-LM/\(file.deletingLastPathComponent().lastPathComponent)")
+    try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+    let config = try EngineConfig(
+      modelPath: file.path(), backend: .gpu, maxNumTokens: Self.contextLimit,
+      cacheDir: cache.path(), activationDataType: .float16,
+      speculativeDecodingConfig: try SpeculativeDecodingConfig(mode: .off))
+    let engine = Engine(engineConfig: config)
+    try await engine.initialize()
+    try Task.checkCancellation()
+    loaded = (file, engine)
+    return engine
   }
 }

@@ -7,20 +7,15 @@
 
 /* Begin PBXBuildFile section */
 		B2000000000000000000000D = {isa = PBXBuildFile; productRef = B20000000000000000000003; };
-		B2000000000000000000000E = {isa = PBXBuildFile; productRef = B20000000000000000000004; };
-		B2000000000000000000000F = {isa = PBXBuildFile; productRef = B20000000000000000000005; };
 /* End PBXBuildFile section */
 /* Begin PBXFrameworksBuildPhase section */
-		B20000000000000000000006 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (B2000000000000000000000D, B2000000000000000000000E, B2000000000000000000000F); runOnlyForDeploymentPostprocessing = 0; };
+		B20000000000000000000006 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (B2000000000000000000000D); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
 /* Begin XCRemoteSwiftPackageReference section */
-		B20000000000000000000001 = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/ml-explore/mlx-swift-lm.git"; requirement = {kind = exactVersion; version = 3.32.3; }; };
-		B20000000000000000000002 = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/huggingface/swift-transformers.git"; requirement = {kind = exactVersion; version = 1.3.0; }; };
+		B20000000000000000000001 = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/google-ai-edge/LiteRT-LM"; requirement = {kind = exactVersion; version = 0.20.1; }; };
 /* End XCRemoteSwiftPackageReference section */
 /* Begin XCSwiftPackageProductDependency section */
-		B20000000000000000000003 = {isa = XCSwiftPackageProductDependency; package = B20000000000000000000001; productName = MLXLLM; };
-		B20000000000000000000004 = {isa = XCSwiftPackageProductDependency; package = B20000000000000000000001; productName = MLXLMCommon; };
-		B20000000000000000000005 = {isa = XCSwiftPackageProductDependency; package = B20000000000000000000002; productName = Tokenizers; };
+		B20000000000000000000003 = {isa = XCSwiftPackageProductDependency; package = B20000000000000000000001; productName = LiteRTLM; };
 /* End XCSwiftPackageProductDependency section */
 
 /* Begin PBXContainerItemProxy section */
@@ -56,7 +51,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = A10000000000000000000010;
 			buildPhases = (A1000000000000000000000A, B20000000000000000000006, B2000000000000000000000A);
-			packageProductDependencies = (B20000000000000000000003, B20000000000000000000004, B20000000000000000000005);
+			packageProductDependencies = (B20000000000000000000003);
 			buildRules = ();
 			dependencies = ();
 			fileSystemSynchronizedGroups = (A10000000000000000000006);
@@ -91,7 +86,7 @@
 			developmentRegion = en;
 			knownRegions = (en, Base);
 			mainGroup = A10000000000000000000008;
-			packageReferences = (B20000000000000000000001, B20000000000000000000002);
+			packageReferences = (B20000000000000000000001);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A10000000000000000000009;
 			projectDirPath = "";
@@ -156,6 +151,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				MARKETING_VERSION = 0.1.0;
+				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
 				PRODUCT_BUNDLE_IDENTIFIER = com.github.tafuru.sinaro;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};
@@ -169,6 +166,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				MARKETING_VERSION = 0.1.0;
+				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
 				PRODUCT_BUNDLE_IDENTIFIER = com.github.tafuru.sinaro;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};

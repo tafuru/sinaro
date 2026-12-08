@@ -27,9 +27,9 @@ final class ModelLibrary {
   private let selectionKey = "conversation-model"
   private let engine = GemmaModel()
   private let downloads: [ConversationModel: ModelDownload] = [
-    .gemma: ModelDownload(files: .e4b, backgroundIdentifier: "com.github.tafuru.sinaro.gemma"),
+    .gemma: ModelDownload(files: .e4b, backgroundIdentifier: "com.github.tafuru.sinaro.litert.e4b"),
     .gemmaE2B: ModelDownload(
-      files: .e2b, backgroundIdentifier: "com.github.tafuru.sinaro.gemma.e2b"),
+      files: .e2b, backgroundIdentifier: "com.github.tafuru.sinaro.litert.e2b"),
   ]
 
   private(set) var selected: ConversationModel = .apple
@@ -79,7 +79,7 @@ final class ModelLibrary {
     guard canRemove(model), let download = download(for: model) else { return }
     try download.removeFiles()
     if selected == model { select(.apple) }
-    await engine.unload(at: download.installed)
+    await engine.unload(file: download.files.modelURL(in: download.installed))
   }
 
   func respond(
@@ -92,8 +92,8 @@ final class ModelLibrary {
     activeModel = model
     defer { activeModel = nil }
     return try await engine.respond(
-      to: prompt, instructions: instructions, history: history, directory: download.installed,
-      minimumAvailableBytes: download.files.minimumAvailableBytes)
+      to: prompt, instructions: instructions, history: history,
+      file: download.files.modelURL(in: download.installed))
   }
 
   func releaseGemma() async {
