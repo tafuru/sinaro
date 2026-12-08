@@ -9,11 +9,13 @@ permissions:
 jobs:
   ui-tests:
     runs-on: xcode-27
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Install Metal Toolchain
+        run: xcodebuild -downloadComponent MetalToolchain
       - name: Build and run UI tests
         run: |
           xcodebuild -version

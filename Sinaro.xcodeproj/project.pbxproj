@@ -5,6 +5,24 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		B2000000000000000000000D = {isa = PBXBuildFile; productRef = B20000000000000000000003; };
+		B2000000000000000000000E = {isa = PBXBuildFile; productRef = B20000000000000000000004; };
+		B2000000000000000000000F = {isa = PBXBuildFile; productRef = B20000000000000000000005; };
+/* End PBXBuildFile section */
+/* Begin PBXFrameworksBuildPhase section */
+		B20000000000000000000006 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (B2000000000000000000000D, B2000000000000000000000E, B2000000000000000000000F); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXFrameworksBuildPhase section */
+/* Begin XCRemoteSwiftPackageReference section */
+		B20000000000000000000001 = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/ml-explore/mlx-swift-lm.git"; requirement = {kind = exactVersion; version = 3.32.3; }; };
+		B20000000000000000000002 = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/huggingface/swift-transformers.git"; requirement = {kind = exactVersion; version = 1.3.0; }; };
+/* End XCRemoteSwiftPackageReference section */
+/* Begin XCSwiftPackageProductDependency section */
+		B20000000000000000000003 = {isa = XCSwiftPackageProductDependency; package = B20000000000000000000001; productName = MLXLLM; };
+		B20000000000000000000004 = {isa = XCSwiftPackageProductDependency; package = B20000000000000000000001; productName = MLXLMCommon; };
+		B20000000000000000000005 = {isa = XCSwiftPackageProductDependency; package = B20000000000000000000002; productName = Tokenizers; };
+/* End XCSwiftPackageProductDependency section */
+
 /* Begin PBXContainerItemProxy section */
 		A10000000000000000000001 = {isa = PBXContainerItemProxy; containerPortal = A10000000000000000000002; proxyType = 1; remoteGlobalIDString = A10000000000000000000003; remoteInfo = Sinaro; };
 /* End PBXContainerItemProxy section */
@@ -37,7 +55,8 @@
 		A10000000000000000000003 /* Sinaro */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = A10000000000000000000010;
-			buildPhases = (A1000000000000000000000A);
+			buildPhases = (A1000000000000000000000A, B20000000000000000000006, B2000000000000000000000A);
+			packageProductDependencies = (B20000000000000000000003, B20000000000000000000004, B20000000000000000000005);
 			buildRules = ();
 			dependencies = ();
 			fileSystemSynchronizedGroups = (A10000000000000000000006);
@@ -72,6 +91,7 @@
 			developmentRegion = en;
 			knownRegions = (en, Base);
 			mainGroup = A10000000000000000000008;
+			packageReferences = (B20000000000000000000001, B20000000000000000000002);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A10000000000000000000009;
 			projectDirPath = "";
@@ -79,6 +99,15 @@
 			targets = (A10000000000000000000003, A1000000000000000000000B);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		B2000000000000000000000A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		A1000000000000000000000A = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
@@ -96,6 +125,7 @@
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ENABLE_TESTABILITY = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";

@@ -21,6 +21,8 @@ Issue に紐づく新機能やバグ修正では、`fix/123-retry-timeout` の�
 
 CI と同じメジャーバージョンの Xcode と、iPhone Duo に対応する iOS Simulator ランタイムを用意します。CI で使った Xcode のバージョンは GitHub Actions の実行ログに表示されます。
 
+MLX のビルドには、Xcode の Metal Toolchain が必要です。Xcode の設定からインストールするか、利用する Xcode を選んだ状態で `xcodebuild -downloadComponent MetalToolchain` を実行してください。
+
 ## シミュレータで手動確認する
 
 1. リポジトリのルートにある `Sinaro.xcodeproj` を Xcode で開きます。
