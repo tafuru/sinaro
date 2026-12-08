@@ -145,6 +145,11 @@ struct ConversationView: View {
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity)
       }
+      .contentShape(Rectangle())
+      .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
+      .onScrollPhaseChange { _, phase in
+        if phase == .interacting { composerFocused = false }
+      }
       .accessibilityIdentifier("conversation-history")
       .scrollPosition($scrollPosition)
       .onScrollGeometryChange(for: Bool.self) { geometry in
