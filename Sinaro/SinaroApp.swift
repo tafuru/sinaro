@@ -2,22 +2,38 @@ import SwiftUI
 
 @main
 struct SinaroApp: App {
+  @UIApplicationDelegateAdaptor(ModelDownloadAppDelegate.self) private var appDelegate
   #if DEBUG
     @State private var testReplies = UITestReplies()
+    @State private var testLibrary: ModelLibrary? =
+      ProcessInfo.processInfo.arguments.contains(
+        "-ui-test-model-switch") ? .forUITests() : nil
   #endif
 
   var body: some Scene {
     WindowGroup {
       #if DEBUG
-        if testReplies.isActive {
-          ConversationView(testResponse: testReplies.respond)
-            .overlay(alignment: .topTrailing) {
-              if testReplies.canFinish {
-                Button("Finish test reply", action: testReplies.finish)
-                  .buttonStyle(.borderedProminent)
-                  .accessibilityIdentifier("finish-test-reply")
-              }
+        if let testLibrary {
+          ConversationView(library: testLibrary) { model, _, history in
+            if model == .apple { return "Apple reply" }
+            if ProcessInfo.processInfo.arguments.contains("-ui-test-gemma-insufficient-memory") {
+              throw GemmaModel.LoadError.insufficientMemory
             }
+            return history.first?.prompt == "My name is Aoi"
+              && history.first?.reply == "Apple reply"
+              ? "Gemma remembers Aoi" : "Gemma received no history"
+          }
+        } else if testReplies.isActive {
+          ConversationView { _, prompt, _ in
+            try await testReplies.respond(to: prompt)
+          }
+          .overlay(alignment: .topTrailing) {
+            if testReplies.canFinish {
+              Button("Finish test reply", action: testReplies.finish)
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("finish-test-reply")
+            }
+          }
         } else {
           ConversationView()
         }
@@ -60,3 +76,13 @@ struct SinaroApp: App {
     }
   }
 #endif
+
+private final class ModelDownloadAppDelegate: NSObject, UIApplicationDelegate {
+  func application(
+    _ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
+    completionHandler: @escaping () -> Void
+  ) {
+    ModelLibrary.shared.restoreBackgroundEvents(
+      identifier: identifier, completion: completionHandler)
+  }
+}

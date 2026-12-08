@@ -5,11 +5,26 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		C30000000000000000000002 /* ModelStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = C30000000000000000000001; };
+		B2000000000000000000000D = {isa = PBXBuildFile; productRef = B20000000000000000000003; };
+/* End PBXBuildFile section */
+/* Begin PBXFrameworksBuildPhase section */
+		B20000000000000000000006 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (B2000000000000000000000D); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXFrameworksBuildPhase section */
+/* Begin XCRemoteSwiftPackageReference section */
+		B20000000000000000000001 = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/google-ai-edge/LiteRT-LM"; requirement = {kind = exactVersion; version = 0.20.1; }; };
+/* End XCRemoteSwiftPackageReference section */
+/* Begin XCSwiftPackageProductDependency section */
+		B20000000000000000000003 = {isa = XCSwiftPackageProductDependency; package = B20000000000000000000001; productName = LiteRTLM; };
+/* End XCSwiftPackageProductDependency section */
+
 /* Begin PBXContainerItemProxy section */
 		A10000000000000000000001 = {isa = PBXContainerItemProxy; containerPortal = A10000000000000000000002; proxyType = 1; remoteGlobalIDString = A10000000000000000000003; remoteInfo = Sinaro; };
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		C30000000000000000000001 /* ModelStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sinaro/Models/ModelStorage.swift; sourceTree = SOURCE_ROOT; };
 		A10000000000000000000004 /* Sinaro.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = Sinaro.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000005 /* SinaroUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = SinaroUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -37,7 +52,8 @@
 		A10000000000000000000003 /* Sinaro */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = A10000000000000000000010;
-			buildPhases = (A1000000000000000000000A);
+			buildPhases = (A1000000000000000000000A, B20000000000000000000006, B2000000000000000000000A);
+			packageProductDependencies = (B20000000000000000000003);
 			buildRules = ();
 			dependencies = ();
 			fileSystemSynchronizedGroups = (A10000000000000000000006);
@@ -72,6 +88,7 @@
 			developmentRegion = en;
 			knownRegions = (en, Base);
 			mainGroup = A10000000000000000000008;
+			packageReferences = (B20000000000000000000001);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A10000000000000000000009;
 			projectDirPath = "";
@@ -80,9 +97,18 @@
 		};
 /* End PBXProject section */
 
+/* Begin PBXResourcesBuildPhase section */
+		B2000000000000000000000A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		A1000000000000000000000A = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
-		A1000000000000000000000C = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A1000000000000000000000C = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (C30000000000000000000002); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -96,6 +122,7 @@
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ENABLE_TESTABILITY = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
@@ -126,6 +153,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				MARKETING_VERSION = 0.1.0;
+				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
 				PRODUCT_BUNDLE_IDENTIFIER = com.github.tafuru.sinaro;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};
@@ -139,6 +168,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				MARKETING_VERSION = 0.1.0;
+				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
 				PRODUCT_BUNDLE_IDENTIFIER = com.github.tafuru.sinaro;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};
