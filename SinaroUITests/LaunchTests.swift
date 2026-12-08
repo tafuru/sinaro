@@ -199,6 +199,147 @@ final class LaunchTests: XCTestCase {
   }
 
   @MainActor
+  func testSidebarSwitchesScreensAndKeepsDraft() {
+    let app = XCUIApplication()
+    app.launchArguments.append("-ui-test-model-switch")
+    app.launch()
+
+    let models = app.buttons["モデル"]
+    let conversation = app.buttons["会話"]
+    XCTAssertTrue(models.waitForExistence(timeout: 8))
+    models.tap()
+    XCTAssertTrue(app.buttons["download-gemma-e2b"].waitForExistence(timeout: 8))
+    XCTAssertTrue(models.exists)
+    XCTAssertTrue(conversation.exists)
+
+    conversation.tap()
+    let input = app.descendants(matching: .any)["conversation-input"]
+    XCTAssertTrue(input.waitForExistence(timeout: 8))
+    input.tap()
+    input.typeText("A draft")
+
+    app.buttons["conversation-model-picker"].tap()
+    app.buttons["Gemma 4 E2B"].tap()
+    XCTAssertTrue(app.buttons["download-gemma-e2b"].waitForExistence(timeout: 8))
+    XCTAssertFalse(app.keyboards.firstMatch.exists)
+    conversation.tap()
+    XCTAssertTrue(input.waitForExistence(timeout: 8))
+    XCTAssertEqual(input.value as? String, "A draft")
+  }
+
+  @MainActor
+  func testModelDownloadCanRecoverAndSwitchWithConversationHistory() {
+    let app = XCUIApplication()
+    app.launchArguments.append("-ui-test-model-switch")
+    app.launch()
+
+    let input = app.descendants(matching: .any)["conversation-input"]
+    let picker = app.buttons["conversation-model-picker"]
+    let send = app.buttons["送信"]
+    input.tap()
+    input.typeText("My name is Aoi")
+    send.tap()
+    let replies = app.descendants(matching: .any).matching(identifier: "character-dialogue")
+    XCTAssertTrue(
+      replies.matching(NSPredicate(format: "label CONTAINS %@", "Apple reply"))
+        .firstMatch.waitForExistence(timeout: 10))
+
+    picker.tap()
+    app.buttons["Gemma 4 E4B"].tap()
+    let download = app.buttons["download-gemma"]
+    XCTAssertTrue(download.waitForExistence(timeout: 8))
+    download.tap()
+    XCTAssertTrue(app.descendants(matching: .any)["gemma-download-progress"].exists)
+    app.buttons["キャンセル"].tap()
+    XCTAssertTrue(download.waitForExistence(timeout: 8))
+
+    download.tap()
+    app.buttons["Fail test download"].tap()
+    let retry = app.buttons["再試行"]
+    XCTAssertTrue(retry.waitForExistence(timeout: 8))
+    retry.tap()
+    app.buttons["Complete test download"].tap()
+    app.buttons["会話"].tap()
+    XCTAssertTrue(picker.label.contains("Apple Intelligence"))
+
+    input.tap()
+    input.typeText("What is my name?")
+    picker.tap()
+    app.buttons["Gemma 4 E4B"].tap()
+    XCTAssertTrue(picker.label.contains("Gemma 4 E4B"))
+    XCTAssertEqual(input.value as? String, "What is my name?")
+    send.tap()
+    XCTAssertTrue(
+      replies.matching(NSPredicate(format: "label CONTAINS %@", "Gemma remembers Aoi"))
+        .firstMatch.waitForExistence(timeout: 10))
+  }
+
+  @MainActor
+  func testE2BDownloadShowsSizeAndCanBeRemovedWithoutRemovingE4B() {
+    let app = XCUIApplication()
+    app.launchArguments.append("-ui-test-model-switch")
+    app.launch()
+
+    let picker = app.buttons["conversation-model-picker"]
+    picker.tap()
+    app.buttons["Gemma 4 E2B"].tap()
+    let e2b = app.buttons["download-gemma-e2b"]
+    let e4b = app.buttons["download-gemma"]
+    XCTAssertTrue(e2b.waitForExistence(timeout: 8))
+    e2b.tap()
+    let progress = app.descendants(matching: .any)["gemma-e2b-download-progress"]
+    XCTAssertTrue(progress.waitForExistence(timeout: 8))
+    app.buttons["Complete test download"].tap()
+    XCTAssertTrue(e4b.waitForExistence(timeout: 8))
+    e4b.tap()
+    app.buttons["Complete test download"].tap()
+
+    app.buttons["会話"].tap()
+    picker.tap()
+    app.buttons["Gemma 4 E2B"].tap()
+    XCTAssertTrue(picker.label.contains("Gemma 4 E2B"))
+    app.buttons["モデル"].tap()
+    app.buttons["remove-gemma-e2b"].tap()
+    app.buttons["confirm-model-removal"].firstMatch.tap()
+    XCTAssertTrue(e2b.waitForExistence(timeout: 8))
+    XCTAssertTrue(app.buttons["remove-gemma"].exists)
+    app.buttons["会話"].tap()
+    XCTAssertTrue(picker.label.contains("Apple Intelligence"))
+  }
+
+  @MainActor
+  func testGemmaInsufficientMemoryKeepsDraft() {
+    let app = XCUIApplication()
+    app.launchArguments += ["-ui-test-model-switch", "-ui-test-gemma-insufficient-memory"]
+    app.launch()
+
+    let picker = app.buttons["conversation-model-picker"]
+    picker.tap()
+    app.buttons["Gemma 4 E4B"].tap()
+    let download = app.buttons["download-gemma"]
+    XCTAssertTrue(download.waitForExistence(timeout: 8))
+    download.tap()
+    app.buttons["Complete test download"].tap()
+    app.buttons["会話"].tap()
+    picker.tap()
+    app.buttons["Gemma 4 E4B"].tap()
+
+    let input = app.descendants(matching: .any)["conversation-input"]
+    input.tap()
+    input.typeText("What is my name?")
+    app.buttons["送信"].tap()
+    XCTAssertTrue(
+      app.staticTexts.containing(
+        NSPredicate(
+          format: "label CONTAINS %@", "Gemma を読み込むためのメモリが不足しています")
+      ).firstMatch.waitForExistence(timeout: 10))
+    XCTAssertEqual(input.value as? String, "What is my name?")
+    picker.tap()
+    app.buttons["Apple Intelligence"].tap()
+    XCTAssertTrue(picker.label.contains("Apple Intelligence"))
+  }
+
+  @MainActor
   func testUnavailableModelShowsGuidanceAndKeepsInput() throws {
     guard case .unavailable = SystemLanguageModel.default.availability else {
       throw XCTSkip("This check requires an unavailable system model.")
