@@ -61,8 +61,8 @@ actor GemmaModel {
       path: "LiteRT-LM/\(file.deletingLastPathComponent().lastPathComponent)")
     try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
     let config = try EngineConfig(
-      modelPath: file.path(), backend: .gpu, maxNumTokens: Self.contextLimit,
-      cacheDir: cache.path(), activationDataType: .float16,
+      modelPath: file.path(percentEncoded: false), backend: .gpu, maxNumTokens: Self.contextLimit,
+      cacheDir: cache.path(percentEncoded: false), activationDataType: .float16,
       speculativeDecodingConfig: try SpeculativeDecodingConfig(mode: .off))
     let engine = Engine(engineConfig: config)
     try await engine.initialize()
