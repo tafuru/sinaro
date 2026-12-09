@@ -7,28 +7,32 @@ struct ConversationView: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var entries: [ConversationEntry]
   @State private var scrollPosition = ScrollPosition(idType: UUID.self)
-  @State private var isNearConversationEnd = true
+  @State private var keepReadingPosition = false
   @State private var draft = ""
   @State private var issue: ConversationIssue?
   @State private var repeatedIssueCount = 0
   @State private var isGenerating = false
-  @State private var session: LanguageModelSession?
-  @State private var appleTurnCount = 0
+  @State private var followReply = false
+  @State private var submittedEntryID: UUID?
+  @State private var submittedEntryTop: CGFloat?
+  @State private var viewport: ReplyViewport?
   @State private var history: [ConversationTurn] = []
   @State private var showsModelManagement = false
   @FocusState private var composerFocused: Bool
   @State private var library: ModelLibrary
 
-  private static let typingIndicatorID = UUID()
+  private static let conversationCoordinates = "conversation-content"
 
   private let scenario: Scenario
   private let model = SystemLanguageModel.default
   private let testResponse:
-    ((ConversationModel, String, [ConversationTurn]) async throws -> String)?
+    (@MainActor (ConversationModel, ReplyRequest, PublishReplyEvent) async throws -> Void)?
 
   init(
     scenario: Scenario, library: ModelLibrary = .shared,
-    testResponse: ((ConversationModel, String, [ConversationTurn]) async throws -> String)? = nil
+    testResponse: (
+      @MainActor (ConversationModel, ReplyRequest, PublishReplyEvent) async throws -> Void
+    )? = nil
   ) {
     self.scenario = scenario
     _entries = State(initialValue: [
@@ -134,32 +138,53 @@ struct ConversationView: View {
         LazyVStack(alignment: .leading, spacing: 16) {
           ForEach(entries) { entry in
             entryView(entry.content)
+              .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.frame(in: .named(Self.conversationCoordinates)).minY
+              } action: { top in
+                if entry.id == submittedEntryID {
+                  submittedEntryTop = top
+                  followReplyIfNeeded()
+                }
+              }
           }
           if isGenerating {
             typingIndicator
-              .id(Self.typingIndicatorID)
           }
         }
         .scrollTargetLayout()
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(maxWidth: 560, alignment: .leading)
-        .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity)
+        .coordinateSpace(name: Self.conversationCoordinates)
       }
       .contentShape(Rectangle())
       .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
-      .onScrollPhaseChange { _, phase in
-        if phase == .interacting { composerFocused = false }
+      .onScrollPhaseChange { previous, phase, context in
+        if phase == .interacting {
+          composerFocused = false
+          followReply = false
+        }
+        if phase == .idle, previous == .decelerating || previous == .interacting {
+          let geometry = context.geometry
+          keepReadingPosition = geometry.contentSize.height - geometry.visibleRect.maxY > 32
+        }
       }
       .accessibilityIdentifier("conversation-history")
       .scrollPosition($scrollPosition)
-      .onScrollGeometryChange(for: Bool.self) { geometry in
-        geometry.contentSize.height - geometry.visibleRect.maxY <= 32
-      } action: { _, isNearEnd in
-        isNearConversationEnd = isNearEnd
+      .onScrollGeometryChange(for: ReplyViewport.self) { geometry in
+        ReplyViewport(
+          top: geometry.visibleRect.minY,
+          height: geometry.contentSize.height,
+          bottomLimit: max(0, geometry.contentSize.height - geometry.visibleRect.height))
+      } action: { previous, current in
+        viewport = current
+        if current.height > previous.height {
+          followReplyIfNeeded()
+        }
       }
       .defaultScrollAnchor(.top, for: .alignment)
+      .padding(.horizontal, 16)
       composer
     }
   }
@@ -289,18 +314,13 @@ struct ConversationView: View {
     switch content {
     case .narration(let text):
       Text(text)
-        .font(.subheadline)
-        .foregroundStyle(secondaryText)
+        .font(.body)
+        .foregroundStyle(
+          colorScheme == .dark
+            ? Color.primary : Color(red: 28 / 255, green: 28 / 255, blue: 30 / 255)
+        )
+        .lineSpacing(4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.leading, 10)
-        .padding(.vertical, 8)
-        .overlay(alignment: .leading) {
-          Capsule()
-            .fill(sendAccent.opacity(0.65))
-            .frame(width: 2)
-            .padding(.vertical, 8)
-            .accessibilityHidden(true)
-        }
         .accessibilityIdentifier("scene-narration")
     case .dialogue(let speaker, let text):
       let isPlayer = speaker == .player
@@ -314,6 +334,7 @@ struct ConversationView: View {
             .font(.caption)
             .foregroundStyle(secondaryText)
           Text(text)
+            .font(.body)
             .foregroundStyle(isPlayer ? Color.primary : characterText)
             .textSelection(.enabled)
             .padding(.horizontal, 12)
@@ -327,6 +348,26 @@ struct ConversationView: View {
           Spacer(minLength: 36)
         }
       }
+      .padding(.trailing, isPlayer ? 10 : 0)
+    }
+  }
+
+  private struct ReplyViewport: Equatable {
+    let top: CGFloat
+    let height: CGFloat
+    let bottomLimit: CGFloat
+  }
+
+  private func followReplyIfNeeded() {
+    guard followReply, let viewport, let submittedEntryID, let submittedEntryTop else {
+      return
+    }
+    let target = min(viewport.bottomLimit, submittedEntryTop)
+    guard target > viewport.top + 1 else { return }
+    if viewport.bottomLimit >= submittedEntryTop {
+      scrollPosition.scrollTo(id: submittedEntryID, anchor: .top)
+    } else {
+      scrollPosition.scrollTo(y: target)
     }
   }
 
@@ -344,73 +385,87 @@ struct ConversationView: View {
       return
     }
 
+    composerFocused = false
+    followReply = !keepReadingPosition
     isGenerating = true
     issue = nil
-    entries.append(ConversationEntry(content: .dialogue(.player, submitted)))
+    let originalEntryCount = entries.count
+    let submittedEntry = ConversationEntry(content: .dialogue(.player, submitted))
+    submittedEntryID = submittedEntry.id
+    submittedEntryTop = nil
+    entries.append(submittedEntry)
+    if followReply {
+      scrollPosition.scrollTo(id: submittedEntry.id, anchor: .bottom)
+    }
     let originalDraft = draft
     draft = ""
-    scrollPosition.scrollTo(id: Self.typingIndicatorID, anchor: .bottom)
+    let request = ReplyRequest(
+      prompt: submitted, instructions: scenario.instructions, history: history)
+    let generator = library.replyGenerator(for: selectedModel)
 
     Task {
       defer { isGenerating = false }
 
-      do {
-        let response = try await respond(to: submitted, using: selectedModel)
-        history.append(ConversationTurn(prompt: submitted, reply: response))
-        let reply = ConversationEntry(content: .dialogue(.character, response))
-        entries.append(reply)
-        if isNearConversationEnd {
-          // 短い返信は末尾で止まり、画面に収まらない返信は先頭から読める。
-          scrollPosition.scrollTo(id: reply.id, anchor: .top)
+      var blocks: [ReplyBlock] = []
+      var narrationPrefix: String?
+      var lastPreviewUpdate: ContinuousClock.Instant?
+
+      let publish: PublishReplyEvent = { event in
+        let text: String
+        switch event {
+        case .narrationPreview(let preview):
+          let now = ContinuousClock.now
+          if let lastPreviewUpdate, lastPreviewUpdate.duration(to: now) < .milliseconds(40) {
+            return
+          }
+          lastPreviewUpdate = now
+          text = preview
+        case .completed(.narration(let narration)):
+          text = narration
+          blocks.append(.narration(narration))
+        case .completed(.dialogue(let dialogue)):
+          blocks.append(.dialogue(dialogue))
+          entries.append(ConversationEntry(content: .dialogue(.character, dialogue)))
+          return
         }
+
+        // 同じ段落の暫定表示は上書きし、直前までに確定した段落だけを残す。
+        if narrationPrefix == nil {
+          if case .narration(let previous) = entries.last?.content {
+            narrationPrefix = previous + "\n\n"
+          } else {
+            entries.append(ConversationEntry(content: .narration("")))
+            narrationPrefix = ""
+          }
+        }
+        entries[entries.count - 1].content = .narration((narrationPrefix ?? "") + text)
+        if case .completed = event {
+          narrationPrefix = nil
+          lastPreviewUpdate = nil
+        }
+      }
+
+      do {
+        if let testResponse {
+          try await testResponse(selectedModel, request, publish)
+        } else {
+          try await generator.generate(request, publish: publish)
+        }
+        history.append(ConversationTurn(prompt: submitted, blocks: blocks))
       } catch {
-        entries.removeLast()
+        if followReply, let viewport {
+          // 取り消す発言をスクロールの基準から外し、縦位置を維持する。
+          scrollPosition.scrollTo(y: max(0, viewport.top))
+        }
+        followReply = false
+        submittedEntryID = nil
+        submittedEntryTop = nil
+        entries.removeSubrange(originalEntryCount...)
         draft = originalDraft
         issue =
           (selectedModel == .apple ? unavailableMessage() : nil)
           ?? generationMessage(for: error)
       }
-    }
-  }
-
-  private func respond(to submitted: String, using selected: ConversationModel) async throws
-    -> String
-  {
-    if let testResponse {
-      return try await testResponse(selected, submitted, history)
-    }
-    if selected != .apple {
-      // モデルを切り替えるときは、最後に確定した会話履歴から文脈を作る。
-      session = nil
-      return try await library.respond(
-        to: submitted, using: selected, instructions: scenario.instructions, history: history)
-    }
-
-    await library.releaseGemma()
-    let appleSession: LanguageModelSession
-    if let session, appleTurnCount == history.count {
-      appleSession = session
-    } else {
-      let instructions = Transcript.Entry.instructions(
-        .init(segments: [.text(.init(content: scenario.instructions))], toolDefinitions: []))
-      let turns = history.flatMap { turn -> [Transcript.Entry] in
-        [
-          .prompt(.init(segments: [.text(.init(content: turn.prompt))])),
-          .response(.init(assetIDs: [], segments: [.text(.init(content: turn.reply))])),
-        ]
-      }
-      appleSession = LanguageModelSession(
-        model: model, transcript: Transcript(entries: [instructions] + turns))
-    }
-    do {
-      let reply = try await appleSession.respond(to: submitted).content
-      session = appleSession
-      appleTurnCount = history.count + 1
-      return reply
-    } catch {
-      // 失敗した発言は確定済みの履歴に追加されないため、次の送信で履歴から復元する。
-      session = nil
-      throw error
     }
   }
 
@@ -436,36 +491,12 @@ struct ConversationView: View {
   }
 
   private func generationMessage(for error: any Error) -> ConversationIssue {
-    if case GemmaModel.LoadError.contextLimitExceeded = error {
-      return .gemmaContextLimitExceeded
+    switch error as? ReplyFailure {
+    case .contextLimitExceeded: .conversationTooLong
+    case .insufficientMemory: .gemmaInsufficientMemory
+    case .refused: .refused
+    case nil: .generationFailed
     }
-    if case GemmaModel.LoadError.insufficientMemory = error {
-      return .gemmaInsufficientMemory
-    }
-
-    if #available(iOS 27.0, *), let modelError = error as? LanguageModelError {
-      switch modelError {
-      case .guardrailViolation, .refusal:
-        return .refused
-      case .contextSizeExceeded:
-        return .conversationTooLong
-      default:
-        break
-      }
-    }
-
-    if let generationError = error as? LanguageModelSession.GenerationError {
-      switch generationError {
-      case .guardrailViolation, .refusal:
-        return .refused
-      case .exceededContextWindowSize:
-        return .conversationTooLong
-      default:
-        break
-      }
-    }
-
-    return .generationFailed
   }
 
   private enum ConversationIssue {
@@ -475,7 +506,6 @@ struct ConversationView: View {
     case modelUnavailable
     case refused
     case conversationTooLong
-    case gemmaContextLimitExceeded
     case gemmaInsufficientMemory
     case generationFailed
 
@@ -493,8 +523,6 @@ struct ConversationView: View {
         ("この内容には応答できませんでした", "文面を変えてお試しください。")
       case .conversationTooLong:
         ("会話が長くなりました", "メッセージを短くするか、アプリを開き直してください。")
-      case .gemmaContextLimitExceeded:
-        ("Gemma の会話の上限に達しました", "メッセージを短くするか、モデルを切り替えてください。")
       case .gemmaInsufficientMemory:
         ("Gemma を読み込むためのメモリが不足しています", "入力欄のモデルメニューから Apple Intelligenceに切り替えられます。")
       case .generationFailed:
@@ -515,6 +543,6 @@ struct ConversationView: View {
     }
 
     let id = UUID()
-    let content: Content
+    var content: Content
   }
 }

@@ -6,6 +6,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		C30000000000000000000004 /* ReplyStream.swift in Sources */ = {isa = PBXBuildFile; fileRef = C30000000000000000000003; };
 		C30000000000000000000002 /* ModelStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = C30000000000000000000001; };
 		B2000000000000000000000D = {isa = PBXBuildFile; productRef = B20000000000000000000003; };
 /* End PBXBuildFile section */
@@ -24,6 +25,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		C30000000000000000000003 /* ReplyStream.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sinaro/ReplyStream.swift; sourceTree = SOURCE_ROOT; };
 		C30000000000000000000001 /* ModelStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sinaro/Models/ModelStorage.swift; sourceTree = SOURCE_ROOT; };
 		A10000000000000000000004 /* Sinaro.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = Sinaro.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000005 /* SinaroUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = SinaroUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -108,7 +110,7 @@
 
 /* Begin PBXSourcesBuildPhase section */
 		A1000000000000000000000A = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
-		A1000000000000000000000C = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (C30000000000000000000002); runOnlyForDeploymentPostprocessing = 0; };
+		A1000000000000000000000C = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (C30000000000000000000002, C30000000000000000000004); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */

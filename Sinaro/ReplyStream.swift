@@ -1,0 +1,118 @@
+import Foundation
+
+enum ReplyFailure: Error {
+  case insufficientMemory
+  case contextLimitExceeded
+  case refused
+}
+
+enum ReplyBlock: Equatable, Sendable {
+  case narration(String)
+  case dialogue(String)
+
+  var encoded: String {
+    switch self {
+    case .narration(let text): "N|\(text.split(whereSeparator: \.isNewline).joined(separator: " "))"
+    case .dialogue(let text): "D|\(text.split(whereSeparator: \.isNewline).joined(separator: " "))"
+    }
+  }
+}
+
+struct ConversationTurn: Sendable {
+  let prompt: String
+  let blocks: [ReplyBlock]
+
+  var reply: String { blocks.map(\.encoded).joined(separator: "\n") + "\nEND" }
+}
+
+enum ReplyEvent: Sendable {
+  case narrationPreview(String)
+  case completed(ReplyBlock)
+}
+
+typealias PublishReplyEvent = @MainActor @Sendable (ReplyEvent) -> Void
+
+struct ReplyRequest: Sendable {
+  let prompt: String
+  let instructions: String
+  let history: [ConversationTurn]
+
+  var systemInstructions: String {
+    instructions + """
+
+      通常は日本語で地の文とセリフを合わせて200〜300文字程度を目安にしてください。短いやり取りが自然な場面では短く答えてかまいません。
+      場面描写では、音や光、周囲の具体的な変化、担当する登場人物の反応を数段落にわたって描いてください。
+      セリフは担当する登場人物自身の新しい発言です。ユーザーの入力をセリフとして繰り返さないでください。
+      ユーザーの次の行動・セリフ・心情はユーザーに委ねてください。
+      """
+  }
+
+  var taggedInstructions: String {
+    systemInstructions + """
+
+      1行を1ブロックとして、地の文の行は N|、登場人物のセリフの行は D| から始めてください。
+      各行の本文は空にせず、必要な順序で複数行を書いてください。最後は END だけの行で閉じてください。
+      見出し、説明、コードフェンスは出力しないでください。
+      """
+  }
+}
+
+protocol ReplyGenerator: Sendable {
+  func generate(_ request: ReplyRequest, publish: @escaping PublishReplyEvent) async throws
+}
+
+struct ReplyDecoder {
+  private var pending = ""
+  private var ended = false
+  private var hasBlock = false
+
+  var narrationPreview: String? {
+    let line = pending.trimmingCharacters(in: .whitespaces)
+    guard !ended, line.hasPrefix("N|") else { return nil }
+    let text = String(line.dropFirst(2)).trimmingCharacters(in: .whitespaces)
+    return text.isEmpty ? nil : text
+  }
+
+  mutating func append(_ text: String) throws -> [ReplyBlock] {
+    pending += text
+    var blocks: [ReplyBlock] = []
+    while let newline = pending.firstIndex(where: \.isNewline) {
+      let line = String(pending[..<newline])
+      pending.removeSubrange(...newline)
+      if let block = try decode(line) { blocks.append(block) }
+    }
+    return blocks
+  }
+
+  mutating func finish() throws {
+    // 最終行は改行なしの END でも完了として扱う。
+    if !ended && pending.trimmingCharacters(in: .whitespacesAndNewlines) == "END" {
+      _ = try decode(pending)
+      pending = ""
+    }
+    guard ended, pending.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+      throw URLError(.cannotParseResponse)
+    }
+  }
+
+  private mutating func decode(_ line: String) throws -> ReplyBlock? {
+    let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+    if trimmed.isEmpty { return nil }
+    guard !ended else { throw URLError(.cannotParseResponse) }
+    if trimmed == "END", hasBlock {
+      ended = true
+      return nil
+    }
+    let body = String(trimmed.dropFirst(2)).trimmingCharacters(in: .whitespaces)
+    guard !body.isEmpty else { throw URLError(.cannotParseResponse) }
+    if trimmed.hasPrefix("N|") {
+      hasBlock = true
+      return .narration(body)
+    }
+    if trimmed.hasPrefix("D|") {
+      hasBlock = true
+      return .dialogue(body)
+    }
+    throw URLError(.cannotParseResponse)
+  }
+}
