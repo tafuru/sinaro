@@ -22,7 +22,7 @@ struct ConversationTurn: Sendable {
   let prompt: String
   let blocks: [ReplyBlock]
 
-  var reply: String { blocks.map(\.encoded).joined(separator: "\n") + "\nEND" }
+  var taggedReply: String { blocks.map(\.encoded).joined(separator: "\n") + "\nEND" }
 }
 
 enum ReplyEvent: Sendable {
@@ -58,6 +58,8 @@ struct ReplyRequest: Sendable {
 }
 
 protocol ReplyGenerator: Sendable {
+  /// 地の文の途中経過と確定ブロックを表示順に通知する。途中経過は次に確定する地の文に対応する。
+  /// 失敗時は通知済みのブロックも破棄する。処理の終了後に通知は行わない。
   func generate(_ request: ReplyRequest, publish: @escaping PublishReplyEvent) async throws
 }
 

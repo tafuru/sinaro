@@ -59,7 +59,7 @@ struct AppleReplyGenerator: ReplyGenerator {
     let turns = request.history.flatMap { turn -> [Transcript.Entry] in
       [
         .prompt(.init(segments: [.text(.init(content: turn.prompt))])),
-        .response(.init(assetIDs: [], segments: [.text(.init(content: turn.reply))])),
+        .response(.init(assetIDs: [], segments: [.text(.init(content: turn.taggedReply))])),
       ]
     }
     let session = LanguageModelSession(

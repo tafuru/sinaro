@@ -25,14 +25,11 @@ struct ConversationView: View {
 
   private let scenario: Scenario
   private let model = SystemLanguageModel.default
-  private let testResponse:
-    (@MainActor (ConversationModel, ReplyRequest, PublishReplyEvent) async throws -> Void)?
+  private let testResponse: FixedReplyGenerator.Response?
 
   init(
     scenario: Scenario, library: ModelLibrary = .shared,
-    testResponse: (
-      @MainActor (ConversationModel, ReplyRequest, PublishReplyEvent) async throws -> Void
-    )? = nil
+    testResponse: FixedReplyGenerator.Response? = nil
   ) {
     self.scenario = scenario
     _entries = State(initialValue: [
@@ -401,7 +398,12 @@ struct ConversationView: View {
     draft = ""
     let request = ReplyRequest(
       prompt: submitted, instructions: scenario.instructions, history: history)
-    let generator = library.replyGenerator(for: selectedModel)
+    let generator: any ReplyGenerator =
+      if let testResponse {
+        FixedReplyGenerator(model: selectedModel, response: testResponse)
+      } else {
+        library.replyGenerator(for: selectedModel)
+      }
 
     Task {
       defer { isGenerating = false }
@@ -446,11 +448,7 @@ struct ConversationView: View {
       }
 
       do {
-        if let testResponse {
-          try await testResponse(selectedModel, request, publish)
-        } else {
-          try await generator.generate(request, publish: publish)
-        }
+        try await generator.generate(request, publish: publish)
         history.append(ConversationTurn(prompt: submitted, blocks: blocks))
       } catch {
         if followReply, let viewport {
@@ -544,5 +542,18 @@ struct ConversationView: View {
 
     let id = UUID()
     var content: Content
+  }
+}
+
+struct FixedReplyGenerator: ReplyGenerator {
+  typealias Response =
+    @MainActor @Sendable (ConversationModel, ReplyRequest, PublishReplyEvent)
+    async throws -> Void
+
+  let model: ConversationModel
+  let response: Response
+
+  func generate(_ request: ReplyRequest, publish: @escaping PublishReplyEvent) async throws {
+    try await response(model, request, publish)
   }
 }

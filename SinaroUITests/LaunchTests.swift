@@ -61,8 +61,14 @@ final class LaunchTests: XCTestCase {
     let keyboard = app.keyboards.firstMatch
     let conversation = app.scrollViews["conversation-history"]
     input.tap()
+    XCTAssertTrue(keyboard.waitForExistence(timeout: 8))
     input.typeText("What about the storm?")
-    app.buttons["送信"].tap()
+    let send = app.buttons["送信"]
+    guard send.isEnabled else {
+      XCTFail("Typed message did not enable the send button.")
+      return
+    }
+    send.tap()
     finishTestReply(in: app)
     let reply = app.descendants(matching: .any).matching(identifier: "character-dialogue")
       .matching(NSPredicate(format: "label CONTAINS %@", "The storm is still")).firstMatch

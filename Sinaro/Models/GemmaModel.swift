@@ -21,7 +21,7 @@ actor GemmaModel {
         with: ConversationConfig(
           systemMessage: Message(request.taggedInstructions),
           initialMessages: request.history.flatMap {
-            [Message($0.prompt), Message($0.reply, role: .model)]
+            [Message($0.prompt), Message($0.taggedReply, role: .model)]
           }))
       do {
         var decoder = ReplyDecoder()
