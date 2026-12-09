@@ -6,17 +6,108 @@ on:
 permissions:
   contents: read
 
+env:
+  SIMULATOR: platform=iOS Simulator,name=iPhone 17,OS=latest
+
 jobs:
-  ui-tests:
+  # #34 の比較計測後、採用案を決めてこのジョブを削除する。
+  serial-baseline:
+    name: Serial baseline
     runs-on: xcode-27
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Build and run UI tests
+      - name: Build and run all tests
         run: |
           xcodebuild -version
           xcodebuild -project Sinaro.xcodeproj -scheme Sinaro \
-            -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
-            -parallel-testing-enabled NO test
+            -destination "$SIMULATOR" -parallel-testing-enabled NO test
+
+  build-tests:
+    name: Build test products
+    runs-on: xcode-27
+    timeout-minutes: 15
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build for testing
+        run: |
+          xcodebuild -version
+          xcodebuild -project Sinaro.xcodeproj -scheme Sinaro \
+            -destination "$SIMULATOR" -derivedDataPath "$RUNNER_TEMP/SinaroBuild" build-for-testing
+      - name: Package test products
+        run: |
+          # テストランナーの実行権限と .xctestrun からの相対パスを保つ。
+          tar -czf "$RUNNER_TEMP/sinaro-test-products.tar.gz" \
+            -C "$RUNNER_TEMP/SinaroBuild/Build" Products
+      - uses: actions/upload-artifact@v7
+        id: upload
+        with:
+          path: ${{ runner.temp }}/sinaro-test-products.tar.gz
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
+  ui-tests:
+    name: UI tests (${{ matrix.group }})
+    needs: build-tests
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [conversation, remaining]
+    runs-on: xcode-27
+    timeout-minutes: 25
+    env:
+      TEST_GROUP: ${{ matrix.group }}
+      # 直近の実測で長い会話テストを集め、残りのテスト群と時間を均す。
+      CONVERSATION_TESTS: |
+        SinaroUITests/LaunchTests/testDraggingConversationDismissesKeyboardWithoutJumpingToLatest
+        SinaroUITests/LaunchTests/testLaunchShowsStoryAndSeparatesNarrationFromDialogue
+        SinaroUITests/LaunchTests/testLongReplyStartsInsideConversationViewport
+        SinaroUITests/LaunchTests/testNewReplyDoesNotMoveReaderAwayFromEarlierMessages
+        SinaroUITests/LaunchTests/testPartialReplyRollsBackAndRetryCommitsTheCompleteTurn
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.build-tests.outputs.artifact-id }}
+          path: ${{ runner.temp }}
+      - name: Unpack test products
+        run: tar -xzf "$RUNNER_TEMP/sinaro-test-products.tar.gz" -C "$RUNNER_TEMP"
+      - name: Run tests
+        shell: bash
+        run: |
+          xcodebuild -version
+          xctestrun=("$RUNNER_TEMP"/Products/*.xctestrun)
+          if [[ ${#xctestrun[@]} != 1 || ! -f "${xctestrun[0]}" ]]; then
+            echo "Expected one .xctestrun file in the test products." >&2
+            exit 1
+          fi
+
+          # 同じ一覧を片方で選択し、もう片方で除外する。新規テストは自動的に後者に入る。
+          selection=-skip-testing
+          if [[ "$TEST_GROUP" == conversation ]]; then
+            selection=-only-testing
+          fi
+          test_filters=()
+          while IFS= read -r identifier; do
+            if [[ -n "$identifier" ]]; then
+              test_filters+=("$selection:$identifier")
+            fi
+          done <<< "$CONVERSATION_TESTS"
+
+          xcodebuild test-without-building -xctestrun "${xctestrun[0]}" \
+            -destination "$SIMULATOR" -parallel-testing-enabled NO \
+            -resultBundlePath "$RUNNER_TEMP/results.xcresult" "${test_filters[@]}"
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-tests-${{ matrix.group }}-diagnostics
+          path: ${{ runner.temp }}/results.xcresult
+          if-no-files-found: ignore
+          retention-days: 7
