@@ -214,6 +214,72 @@ final class LaunchTests: XCTestCase {
   }
 
   @MainActor
+  func testOpeningKeyboardKeepsTheLatestReplyVisibleAtTheBottom() {
+    let app = XCUIApplication()
+    app.launchArguments.append("-ui-test-long-reply")
+    app.launch()
+
+    let input = app.descendants(matching: .any)["conversation-input"]
+    let keyboard = app.keyboards.firstMatch
+    let conversation = app.scrollViews["conversation-history"]
+    let reply = sendLongReply(in: app)
+    for _ in 0..<4 {
+      if reply.exists && reply.frame.maxY <= conversation.frame.maxY + 2 {
+        break
+      }
+      conversation.swipeUp(velocity: .fast)
+    }
+    XCTAssertTrue(reply.exists)
+    XCTAssertLessThanOrEqual(reply.frame.maxY, conversation.frame.maxY + 2)
+
+    input.tap()
+    XCTAssertTrue(keyboard.waitForExistence(timeout: 8))
+    let bottomVisible = XCTNSPredicateExpectation(
+      predicate: NSPredicate { _, _ in
+        reply.exists && abs(conversation.frame.maxY - reply.frame.maxY - 12) < 8
+      }, object: nil)
+    XCTAssertEqual(XCTWaiter.wait(for: [bottomVisible], timeout: 6), .completed)
+  }
+
+  @MainActor
+  func testOpeningKeyboardKeepsEarlierMessagesInPlace() {
+    let app = XCUIApplication()
+    app.launchArguments.append("-ui-test-long-reply")
+    app.launch()
+
+    let conversation = app.scrollViews["conversation-history"]
+    let opening = app.descendants(matching: .any).matching(identifier: "character-dialogue")
+      .matching(NSPredicate(format: "label CONTAINS %@", "いらっしゃい。")).firstMatch
+    let reply = sendLongReply(in: app)
+    conversation.swipeDown(velocity: .fast)
+    XCTAssertTrue(opening.waitForExistence(timeout: 8))
+    XCTAssertGreaterThan(reply.frame.maxY, conversation.frame.maxY)
+    let readingPosition = opening.frame.minY - conversation.frame.minY
+
+    app.descendants(matching: .any)["conversation-input"].tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
+    XCTAssertTrue(opening.exists)
+    XCTAssertEqual(opening.frame.minY - conversation.frame.minY, readingPosition, accuracy: 8)
+    XCTAssertGreaterThan(reply.frame.maxY, conversation.frame.maxY)
+  }
+
+  @MainActor
+  private func sendLongReply(in app: XCUIApplication) -> XCUIElement {
+    let input = app.descendants(matching: .any)["conversation-input"]
+    input.tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
+    input.typeText("Tell me about the weather.")
+    let send = app.buttons["送信"]
+    XCTAssertTrue(send.isEnabled)
+    send.tap()
+    finishTestReply(in: app)
+    let reply = app.descendants(matching: .any).matching(identifier: "character-dialogue")
+      .matching(NSPredicate(format: "label CONTAINS %@", "The storm is still")).firstMatch
+    XCTAssertTrue(reply.waitForExistence(timeout: 8))
+    return reply
+  }
+
+  @MainActor
   func testNewReplyDoesNotMoveReaderAwayFromEarlierMessages() {
     let app = XCUIApplication()
     app.launchArguments.append("-ui-test-long-reply")

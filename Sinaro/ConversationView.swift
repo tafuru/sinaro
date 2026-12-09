@@ -16,6 +16,7 @@ struct ConversationView: View {
   @State private var submittedEntryID: UUID?
   @State private var submittedEntryTop: CGFloat?
   @State private var viewport: ReplyViewport?
+  @State private var keepBottomDuringEditing: Bool?
   @State private var history: [ConversationTurn] = []
   @State private var showsModelManagement = false
   @FocusState private var composerFocused: Bool
@@ -173,12 +174,24 @@ struct ConversationView: View {
         ReplyViewport(
           top: geometry.visibleRect.minY,
           height: geometry.contentSize.height,
+          visibleHeight: geometry.visibleRect.height,
           bottomLimit: max(0, geometry.contentSize.height - geometry.visibleRect.height))
       } action: { previous, current in
         viewport = current
         if current.height > previous.height {
           followReplyIfNeeded()
         }
+        if composerFocused, current.visibleHeight < previous.visibleHeight {
+          // キーボードで会話欄が縮む直前に、末尾を読んでいたかを判定する。
+          let wasAtBottom = keepBottomDuringEditing ?? previous.isAtBottom
+          keepBottomDuringEditing = wasAtBottom
+          if wasAtBottom, !current.isAtBottom {
+            scrollPosition.scrollTo(edge: .bottom)
+          }
+        }
+      }
+      .onChange(of: composerFocused) { _, focused in
+        if !focused { keepBottomDuringEditing = nil }
       }
       .defaultScrollAnchor(.top, for: .alignment)
       .padding(.horizontal, 16)
@@ -351,7 +364,10 @@ struct ConversationView: View {
   private struct ReplyViewport: Equatable {
     let top: CGFloat
     let height: CGFloat
+    let visibleHeight: CGFloat
     let bottomLimit: CGFloat
+
+    var isAtBottom: Bool { bottomLimit - max(0, top) <= 2 }
   }
 
   private func followReplyIfNeeded() {
