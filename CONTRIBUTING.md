@@ -38,7 +38,7 @@ xcodebuild -project Sinaro.xcodeproj -scheme Sinaro \
   -parallel-testing-enabled NO test
 ```
 
-[UI テストのワークフロー](.github/workflows/ios-ui-tests.yml) は、PR ごとにテスト用ビルドを作成し、会話のテスト群と残りのテスト群を別の iPhone シミュレータで並列実行します。新しいテストはワークフローの会話テスト一覧に加えるまで、残りのテスト群で実行されます。失敗したジョブには、生成できた場合は `.xcresult` を添付します。モデル未利用時のテストは、モデルが利用可能な環境ではスキップされます。
+[UI テストのワークフロー](.github/workflows/ios-ui-tests.yml) は、PR ごとに iPhone シミュレータで起動・入力・モデル未利用時のテストを実行します。モデル未利用時のテストは、モデルが利用可能な環境ではスキップされます。
 
 ## Swift の書式を確認する
 
