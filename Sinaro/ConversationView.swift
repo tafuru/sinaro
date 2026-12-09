@@ -493,6 +493,7 @@ struct ConversationView: View {
     case .contextLimitExceeded: .conversationTooLong
     case .insufficientMemory: .gemmaInsufficientMemory
     case .refused: .refused
+    case .timedOut: .generationTimedOut
     case nil: .generationFailed
     }
   }
@@ -505,6 +506,7 @@ struct ConversationView: View {
     case refused
     case conversationTooLong
     case gemmaInsufficientMemory
+    case generationTimedOut
     case generationFailed
 
     var message: (title: String, detail: String) {
@@ -523,6 +525,8 @@ struct ConversationView: View {
         ("会話が長くなりました", "メッセージを短くするか、アプリを開き直してください。")
       case .gemmaInsufficientMemory:
         ("Gemma を読み込むためのメモリが不足しています", "入力欄のモデルメニューから Apple Intelligenceに切り替えられます。")
+      case .generationTimedOut:
+        ("返信が途中で止まりました", "もう一度お試しください。")
       case .generationFailed:
         ("返信を生成できませんでした", "もう一度お試しください。")
       }

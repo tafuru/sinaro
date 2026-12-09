@@ -4,6 +4,7 @@ enum ReplyFailure: Error {
   case insufficientMemory
   case contextLimitExceeded
   case refused
+  case timedOut
 }
 
 enum ReplyBlock: Equatable, Sendable {
@@ -25,7 +26,7 @@ struct ConversationTurn: Sendable {
   var taggedReply: String { blocks.map(\.encoded).joined(separator: "\n") + "\nEND" }
 }
 
-enum ReplyEvent: Sendable {
+enum ReplyEvent: Equatable, Sendable {
   case narrationPreview(String)
   case completed(ReplyBlock)
 }
@@ -61,6 +62,56 @@ protocol ReplyGenerator: Sendable {
   /// 地の文の途中経過と確定ブロックを表示順に通知する。途中経過は次に確定する地の文に対応する。
   /// 失敗時は通知済みのブロックも破棄する。処理の終了後に通知は行わない。
   func generate(_ request: ReplyRequest, publish: @escaping PublishReplyEvent) async throws
+}
+
+/// 進捗が止まったら、モデルのキャンセル完了を待たずに呼び出し側へ失敗を返す。
+@MainActor
+func withReplyInactivityTimeout(
+  _ timeout: Duration,
+  publish: @escaping PublishReplyEvent,
+  operation: @escaping @Sendable (@escaping PublishReplyEvent) async throws -> Void
+) async throws {
+  let (events, continuation) = AsyncThrowingStream<ReplyEvent, Error>.makeStream()
+  let clock = ContinuousClock()
+  var lastProgress = clock.now
+  var previous: ReplyEvent?
+  let forward: PublishReplyEvent = { event in
+    if case .narrationPreview = event, event == previous { return }
+    previous = event
+    lastProgress = clock.now
+    continuation.yield(event)
+  }
+
+  let producer = Task {
+    do {
+      try await operation(forward)
+      continuation.finish()
+    } catch {
+      continuation.finish(throwing: error)
+    }
+  }
+  let watchdog = Task {
+    do {
+      while true {
+        try await clock.sleep(until: lastProgress.advanced(by: timeout))
+        if clock.now >= lastProgress.advanced(by: timeout) {
+          continuation.finish(throwing: ReplyFailure.timedOut)
+          return
+        }
+      }
+    } catch {
+      // 正常終了したときは監視だけを取り消す。
+    }
+  }
+  defer {
+    producer.cancel()
+    watchdog.cancel()
+  }
+  for try await event in events {
+    try Task.checkCancellation()
+    publish(event)
+  }
+  try Task.checkCancellation()
 }
 
 struct ReplyDecoder {

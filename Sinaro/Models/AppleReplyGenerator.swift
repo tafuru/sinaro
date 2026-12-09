@@ -27,13 +27,17 @@ struct AppleReplyGenerator: ReplyGenerator {
 
   @Generable
   fileprivate struct Response {
-    @Guide(description: "地の文と、あなたが演じる登場人物のセリフを、表示順に並べた描写。通常は合計200〜300文字程度")
+    @Guide(
+      description: "地の文と、あなたが演じる登場人物のセリフを、表示順に並べた描写。通常は合計200〜300文字程度",
+      .maximumCount(8))
     let blocks: [Block]
   }
 
   func generate(_ request: ReplyRequest, publish: @escaping PublishReplyEvent) async throws {
     do {
-      try await stream(request, publish: publish)
+      try await withReplyInactivityTimeout(.seconds(45), publish: publish) { forward in
+        try await stream(request, publish: forward)
+      }
     } catch {
       if #available(iOS 27, *), let error = error as? LanguageModelError {
         switch error {
@@ -65,8 +69,9 @@ struct AppleReplyGenerator: ReplyGenerator {
     let session = LanguageModelSession(
       model: .default, transcript: Transcript(entries: [instructions] + turns))
     var published = 0
-    var completed = false
-    for try await snapshot in session.streamResponse(to: request.prompt, generating: Response.self)
+    for try await snapshot in session.streamResponse(
+      to: request.prompt, generating: Response.self,
+      options: GenerationOptions(maximumResponseTokens: 1_024))
     {
       try Task.checkCancellation()
       let content = snapshot.rawContent
@@ -86,9 +91,11 @@ struct AppleReplyGenerator: ReplyGenerator {
       {
         await publish(.narrationPreview(preview))
       }
-      completed = content.isComplete && published == elements.count
+      if content.isComplete, published > 0, published == elements.count {
+        return
+      }
     }
     try Task.checkCancellation()
-    guard completed && published > 0 else { throw URLError(.cannotParseResponse) }
+    throw URLError(.cannotParseResponse)
   }
 }

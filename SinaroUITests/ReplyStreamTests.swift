@@ -11,6 +11,23 @@ final class ReplyStreamTests: XCTestCase {
     try decoder.finish()
   }
 
+  @MainActor
+  func testStalledReplyFailsAfterPublishingNarration() async {
+    var events: [ReplyEvent] = []
+    do {
+      try await withReplyInactivityTimeout(.milliseconds(150), publish: { events.append($0) }) {
+        forward in
+        await forward(.narrationPreview("外は"))
+        try await Task.sleep(for: .seconds(10))
+      }
+      XCTFail("Expected a stalled stream to time out.")
+    } catch ReplyFailure.timedOut {
+      XCTAssertEqual(events, [.narrationPreview("外は")])
+    } catch {
+      XCTFail("Unexpected error: \(error)")
+    }
+  }
+
   func testTruncatedReplyDoesNotComplete() throws {
     var decoder = ReplyDecoder()
     XCTAssertEqual(try decoder.append("N|雪が舞う。\nD|途"), [.narration("雪が舞う。")])
