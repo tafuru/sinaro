@@ -14,9 +14,22 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Identify Xcode build
+        id: xcode
+        run: |
+          version="$(xcodebuild -version)"
+          echo "$version"
+          build="$(echo "$version" | awk '/^Build version / {print $3}')"
+          test -n "$build"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+      - name: Cache SwiftPM dependencies
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/sinaro-source-packages
+          key: sinaro-swiftpm-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.build }}-${{ hashFiles('Sinaro.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
       - name: Build and run UI tests
         run: |
-          xcodebuild -version
           xcodebuild -project Sinaro.xcodeproj -scheme Sinaro \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/sinaro-source-packages" \
             -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
             -parallel-testing-enabled NO test
