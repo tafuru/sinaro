@@ -103,7 +103,7 @@ final class LaunchTests: XCTestCase {
     let partial = app.descendants(matching: .any).matching(identifier: "scene-narration")
       .matching(NSPredicate(format: "label CONTAINS %@", "雪が窓を")).firstMatch
     XCTAssertTrue(partial.waitForExistence(timeout: 8))
-    XCTAssertTrue(app.descendants(matching: .any)["conversation-waiting"].exists)
+    XCTAssertFalse(app.descendants(matching: .any)["conversation-waiting"].exists)
     XCTAssertEqual(partial.label, "雪が窓を")
     XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
     finishTestReply(in: app)
@@ -154,7 +154,9 @@ final class LaunchTests: XCTestCase {
     let openingLeadingEdge = openingReply.frame.minX
 
     input.tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
     input.typeText("Retry this")
+    XCTAssertTrue(send.isEnabled)
     send.tap()
     XCTAssertTrue(waiting.waitForExistence(timeout: 10))
     let leadingEdge = waiting.frame.minX

@@ -144,7 +144,7 @@ struct ConversationView: View {
                 }
               }
           }
-          if isGenerating {
+          if isGenerating, entries.last?.id == submittedEntryID {
             typingIndicator
           }
         }
@@ -316,7 +316,6 @@ struct ConversationView: View {
           colorScheme == .dark
             ? Color.primary : Color(red: 28 / 255, green: 28 / 255, blue: 30 / 255)
         )
-        .lineSpacing(4)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityIdentifier("scene-narration")
     case .dialogue(let speaker, let text):

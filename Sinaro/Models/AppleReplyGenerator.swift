@@ -61,8 +61,9 @@ struct AppleReplyGenerator: ReplyGenerator {
     let roleplayInstructions =
       request.systemInstructions + """
 
-        情景や動作は地の文、登場人物の発言はセリフとして分けてください。
-        場面を描写する返答には、地の文とセリフの両方を入れてください。
+        kind が narration のブロックには情景や動作だけを書いてください。
+        kind が dialogue のブロックには登場人物が口にするセリフだけを書いてください。
+        場面を描写する返答では、まず narration を書き、発言は別の dialogue ブロックにしてください。
         ブロックの本文に JSON やコードフェンスを書かないでください。
         """
     let instructions = Transcript.Entry.instructions(
@@ -70,7 +71,7 @@ struct AppleReplyGenerator: ReplyGenerator {
     let turns = request.history.flatMap { turn -> [Transcript.Entry] in
       [
         .prompt(.init(segments: [.text(.init(content: turn.prompt))])),
-        .response(.init(assetIDs: [], segments: [.text(.init(content: turn.taggedReply))])),
+        .response(.init(assetIDs: [], segments: [.text(.init(content: turn.plainReply))])),
       ]
     }
     let session = LanguageModelSession(

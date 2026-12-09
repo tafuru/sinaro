@@ -24,6 +24,17 @@ struct ConversationTurn: Sendable {
   let blocks: [ReplyBlock]
 
   var taggedReply: String { blocks.map(\.encoded).joined(separator: "\n") + "\nEND" }
+
+  var plainReply: String {
+    blocks.map { block in
+      switch block {
+      case .narration(let text):
+        return text
+      case .dialogue(let text):
+        return text.hasPrefix("「") && text.hasSuffix("」") ? text : "「\(text)」"
+      }
+    }.joined(separator: "\n\n")
+  }
 }
 
 enum ReplyEvent: Equatable, Sendable {
@@ -39,17 +50,27 @@ struct ReplyRequest: Sendable {
   let history: [ConversationTurn]
 
   var systemInstructions: String {
+    systemInstructions(
+      sceneGuidance: "場面描写では、音や光、周囲の具体的な変化、担当する登場人物の反応を数段落にわたって描いてください。")
+  }
+
+  private func systemInstructions(sceneGuidance: String) -> String {
     instructions + """
 
       通常は日本語で地の文とセリフを合わせて200〜300文字程度を目安にしてください。短いやり取りが自然な場面では短く答えてかまいません。
-      場面描写では、音や光、周囲の具体的な変化、担当する登場人物の反応を数段落にわたって描いてください。
+      \(sceneGuidance)
       セリフは担当する登場人物自身の新しい発言です。ユーザーの入力をセリフとして繰り返さないでください。
       ユーザーの次の行動・セリフ・心情はユーザーに委ねてください。
       """
   }
 
   var taggedInstructions: String {
-    systemInstructions + """
+    let sceneGuidance = """
+      ユーザーの直前の発言や行動に具体的に反応してください。
+      場面を描写するときは、登場人物の反応、周囲の変化、新しく分かったことのいずれかを一つ加えてください。
+      場面に合う描写やセリフで締め、直近の返信と同じ締め文を繰り返さないでください。
+      """
+    return systemInstructions(sceneGuidance: sceneGuidance) + """
 
       1行を1ブロックとして、地の文の行は N|、登場人物のセリフの行は D| から始めてください。
       各行の本文は空にせず、必要な順序で複数行を書いてください。最後は END だけの行で閉じてください。

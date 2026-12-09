@@ -1,6 +1,15 @@
 import XCTest
 
 final class ReplyStreamTests: XCTestCase {
+  func testHistoryUsesPlainTextOrTaggedBlocksForTheSelectedModel() {
+    let turn = ConversationTurn(
+      prompt: "扉に近づく。",
+      blocks: [.narration("風が鳴る。"), .dialogue("待って。"), .dialogue("「危ないよ。」")])
+
+    XCTAssertEqual(turn.plainReply, "風が鳴る。\n\n「待って。」\n\n「危ないよ。」")
+    XCTAssertEqual(turn.taggedReply, "N|風が鳴る。\nD|待って。\nD|「危ないよ。」\nEND")
+  }
+
   func testOnlyCompleteBlocksArePublishedInOrder() throws {
     var decoder = ReplyDecoder()
     XCTAssertEqual(try decoder.append("N|扉の奥"), [])
