@@ -58,8 +58,15 @@ struct AppleReplyGenerator: ReplyGenerator {
   }
 
   private func stream(_ request: ReplyRequest, publish: @escaping PublishReplyEvent) async throws {
+    let roleplayInstructions =
+      request.systemInstructions + """
+
+        情景や動作は地の文、登場人物の発言はセリフとして分けてください。
+        場面を描写する返答には、地の文とセリフの両方を入れてください。
+        ブロックの本文に JSON やコードフェンスを書かないでください。
+        """
     let instructions = Transcript.Entry.instructions(
-      .init(segments: [.text(.init(content: request.systemInstructions))], toolDefinitions: []))
+      .init(segments: [.text(.init(content: roleplayInstructions))], toolDefinitions: []))
     let turns = request.history.flatMap { turn -> [Transcript.Entry] in
       [
         .prompt(.init(segments: [.text(.init(content: turn.prompt))])),
@@ -69,8 +76,9 @@ struct AppleReplyGenerator: ReplyGenerator {
     let session = LanguageModelSession(
       model: .default, transcript: Transcript(entries: [instructions] + turns))
     var published = 0
+    // プロンプトにスキーマを挿入すると、制御文字がセリフの本文に入り込むことがある。
     for try await snapshot in session.streamResponse(
-      to: request.prompt, generating: Response.self,
+      to: request.prompt, generating: Response.self, includeSchemaInPrompt: false,
       options: GenerationOptions(maximumResponseTokens: 1_024))
     {
       try Task.checkCancellation()
