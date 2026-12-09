@@ -152,7 +152,7 @@ struct ConversationView: View {
         .scrollTargetLayout()
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(maxWidth: 560, alignment: .leading)
-        .padding(.vertical, 12)
+        .padding(.vertical, ReplyViewport.verticalPadding)
         .frame(maxWidth: .infinity)
         .coordinateSpace(name: Self.conversationCoordinates)
       }
@@ -182,10 +182,10 @@ struct ConversationView: View {
           followReplyIfNeeded()
         }
         if composerFocused, current.visibleHeight < previous.visibleHeight {
-          // キーボードで会話欄が縮む直前に、末尾を読んでいたかを判定する。
-          let wasAtBottom = keepBottomDuringEditing ?? previous.isAtBottom
+          // キーボードのアニメーション中に何度縮んでも、表示直前の判定を使う。
+          let wasAtBottom = keepBottomDuringEditing ?? previous.isLatestReplyVisible
           keepBottomDuringEditing = wasAtBottom
-          if wasAtBottom, !current.isAtBottom {
+          if wasAtBottom, !current.isLatestReplyVisible {
             scrollPosition.scrollTo(edge: .bottom)
           }
         }
@@ -367,7 +367,9 @@ struct ConversationView: View {
     let visibleHeight: CGFloat
     let bottomLimit: CGFloat
 
-    var isAtBottom: Bool { bottomLimit - max(0, top) <= 2 }
+    static let verticalPadding: CGFloat = 12
+
+    var isLatestReplyVisible: Bool { bottomLimit - max(0, top) <= Self.verticalPadding }
   }
 
   private func followReplyIfNeeded() {

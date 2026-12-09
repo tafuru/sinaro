@@ -223,20 +223,23 @@ final class LaunchTests: XCTestCase {
     let keyboard = app.keyboards.firstMatch
     let conversation = app.scrollViews["conversation-history"]
     let reply = sendLongReply(in: app)
+    XCTAssertTrue(keyboard.waitForNonExistence(timeout: 8))
     for _ in 0..<4 {
-      if reply.exists && reply.frame.maxY <= conversation.frame.maxY + 2 {
+      if reply.exists && abs(conversation.frame.maxY - reply.frame.maxY - 12) < 8 {
         break
       }
       conversation.swipeUp(velocity: .fast)
     }
     XCTAssertTrue(reply.exists)
-    XCTAssertLessThanOrEqual(reply.frame.maxY, conversation.frame.maxY + 2)
+    XCTAssertEqual(conversation.frame.maxY - reply.frame.maxY, 12, accuracy: 8)
+    let previousHeight = conversation.frame.height
 
     input.tap()
     XCTAssertTrue(keyboard.waitForExistence(timeout: 8))
     let bottomVisible = XCTNSPredicateExpectation(
       predicate: NSPredicate { _, _ in
-        reply.exists && abs(conversation.frame.maxY - reply.frame.maxY - 12) < 8
+        conversation.frame.height < previousHeight
+          && reply.exists && abs(conversation.frame.maxY - reply.frame.maxY - 12) < 8
       }, object: nil)
     XCTAssertEqual(XCTWaiter.wait(for: [bottomVisible], timeout: 6), .completed)
   }
@@ -255,12 +258,18 @@ final class LaunchTests: XCTestCase {
     XCTAssertTrue(opening.waitForExistence(timeout: 8))
     XCTAssertGreaterThan(reply.frame.maxY, conversation.frame.maxY)
     let readingPosition = opening.frame.minY - conversation.frame.minY
+    let previousHeight = conversation.frame.height
 
     app.descendants(matching: .any)["conversation-input"].tap()
     XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
-    XCTAssertTrue(opening.exists)
-    XCTAssertEqual(opening.frame.minY - conversation.frame.minY, readingPosition, accuracy: 8)
-    XCTAssertGreaterThan(reply.frame.maxY, conversation.frame.maxY)
+    let positionPreserved = XCTNSPredicateExpectation(
+      predicate: NSPredicate { _, _ in
+        conversation.frame.height < previousHeight
+          && opening.exists
+          && abs(opening.frame.minY - conversation.frame.minY - readingPosition) < 8
+          && reply.exists && reply.frame.maxY > conversation.frame.maxY
+      }, object: nil)
+    XCTAssertEqual(XCTWaiter.wait(for: [positionPreserved], timeout: 6), .completed)
   }
 
   @MainActor
