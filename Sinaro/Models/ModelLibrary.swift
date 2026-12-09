@@ -95,10 +95,14 @@ final class ModelLibrary {
     if selected == model { select(.apple) }
   }
 
-  func respond(
-    to prompt: String, using model: ConversationModel, instructions: String,
-    history: [ConversationTurn]
-  ) async throws -> String {
+  func replyGenerator(for model: ConversationModel) -> any ReplyGenerator {
+    if model == .apple { return AppleModelReplyGenerator(library: self) }
+    return GemmaReplyGenerator(library: self, model: model)
+  }
+
+  fileprivate func streamGemma(
+    _ request: ReplyRequest, using model: ConversationModel, publish: @escaping PublishReplyEvent
+  ) async throws {
     guard !removingModels.contains(model),
       let download = download(for: model), download.downloadState == .ready
     else {
@@ -106,9 +110,8 @@ final class ModelLibrary {
     }
     activeModel = model
     defer { activeModel = nil }
-    return try await engine.respond(
-      to: prompt, instructions: instructions, history: history,
-      file: download.files.modelURL(in: download.installed))
+    try await engine.respond(
+      request, file: download.files.modelURL(in: download.installed), publish: publish)
   }
 
   func releaseGemma() async {
@@ -121,6 +124,24 @@ final class ModelLibrary {
     } else {
       completion()
     }
+  }
+}
+
+private struct AppleModelReplyGenerator: ReplyGenerator {
+  let library: ModelLibrary
+
+  func generate(_ request: ReplyRequest, publish: @escaping PublishReplyEvent) async throws {
+    await library.releaseGemma()
+    try await AppleReplyGenerator().generate(request, publish: publish)
+  }
+}
+
+private struct GemmaReplyGenerator: ReplyGenerator {
+  let library: ModelLibrary
+  let model: ConversationModel
+
+  func generate(_ request: ReplyRequest, publish: @escaping PublishReplyEvent) async throws {
+    try await library.streamGemma(request, using: model, publish: publish)
   }
 }
 

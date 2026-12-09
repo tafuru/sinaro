@@ -61,8 +61,14 @@ final class LaunchTests: XCTestCase {
     let keyboard = app.keyboards.firstMatch
     let conversation = app.scrollViews["conversation-history"]
     input.tap()
+    XCTAssertTrue(keyboard.waitForExistence(timeout: 8))
     input.typeText("What about the storm?")
-    app.buttons["送信"].tap()
+    let send = app.buttons["送信"]
+    guard send.isEnabled else {
+      XCTFail("Typed message did not enable the send button.")
+      return
+    }
+    send.tap()
     finishTestReply(in: app)
     let reply = app.descendants(matching: .any).matching(identifier: "character-dialogue")
       .matching(NSPredicate(format: "label CONTAINS %@", "The storm is still")).firstMatch
@@ -82,6 +88,57 @@ final class LaunchTests: XCTestCase {
   }
 
   @MainActor
+  func testPartialReplyRollsBackAndRetryCommitsTheCompleteTurn() {
+    let app = XCUIApplication()
+    app.launchArguments.append("-ui-test-partial-reply")
+    app.launch()
+
+    let input = app.descendants(matching: .any)["conversation-input"]
+    let keyboard = app.keyboards.firstMatch
+    input.tap()
+    XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+    input.typeText("Open the door?")
+    app.buttons["送信"].tap()
+
+    let partial = app.descendants(matching: .any).matching(identifier: "scene-narration")
+      .matching(NSPredicate(format: "label CONTAINS %@", "雪が窓を")).firstMatch
+    XCTAssertTrue(partial.waitForExistence(timeout: 8))
+    XCTAssertFalse(app.descendants(matching: .any)["conversation-waiting"].exists)
+    XCTAssertEqual(partial.label, "雪が窓を")
+    XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+    finishTestReply(in: app)
+    XCTAssertTrue(app.staticTexts["conversation-issue"].waitForExistence(timeout: 8))
+    XCTAssertTrue(partial.waitForNonExistence(timeout: 5))
+    XCTAssertEqual(input.value as? String, "Open the door?")
+    XCTAssertFalse(keyboard.exists)
+
+    app.buttons["送信"].tap()
+    XCTAssertTrue(partial.waitForExistence(timeout: 8))
+    finishTestReply(in: app)
+    let replies = app.descendants(matching: .any).matching(identifier: "character-dialogue")
+    XCTAssertTrue(
+      replies.matching(NSPredicate(format: "label CONTAINS %@", "ユキが答えた。"))
+        .firstMatch.waitForExistence(timeout: 8))
+
+    XCTAssertTrue(partial.label.contains("雪が窓を打つ。"))
+    XCTAssertTrue(partial.label.contains("薪がはぜる。"))
+    XCTAssertFalse(partial.label.contains("風がやんだ。"))
+    let laterNarration = app.descendants(matching: .any).matching(identifier: "scene-narration")
+      .matching(NSPredicate(format: "label CONTAINS %@", "風がやんだ。")).firstMatch
+    XCTAssertTrue(laterNarration.exists)
+    XCTAssertFalse(keyboard.exists)
+
+    input.tap()
+    XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+    input.typeText("What happens now?")
+    app.buttons["送信"].tap()
+    finishTestReply(in: app)
+    XCTAssertTrue(
+      replies.matching(NSPredicate(format: "label CONTAINS %@", "前の描写を引き継いだ。"))
+        .firstMatch.waitForExistence(timeout: 8))
+  }
+
+  @MainActor
   func testFailedReplyCanBeRetriedWithoutShiftingConversation() {
     let app = XCUIApplication()
     app.launchArguments.append("-ui-test-failed-reply")
@@ -93,8 +150,13 @@ final class LaunchTests: XCTestCase {
     let waiting = app.descendants(matching: .any)["conversation-waiting"]
     let error = app.staticTexts["conversation-issue"]
 
+    XCTAssertTrue(openingReply.waitForExistence(timeout: 8))
+    let openingLeadingEdge = openingReply.frame.minX
+
     input.tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
     input.typeText("Retry this")
+    XCTAssertTrue(send.isEnabled)
     send.tap()
     XCTAssertTrue(waiting.waitForExistence(timeout: 10))
     let leadingEdge = waiting.frame.minX
@@ -102,14 +164,16 @@ final class LaunchTests: XCTestCase {
     finishTestReply(in: app)
     XCTAssertTrue(error.waitForExistence(timeout: 10))
     XCTAssertEqual(input.value as? String, "Retry this")
+    XCTAssertEqual(openingReply.frame.minX, openingLeadingEdge, accuracy: 1)
 
     send.tap()
     XCTAssertTrue(waiting.waitForExistence(timeout: 10))
     XCTAssertEqual(waiting.frame.minX, leadingEdge, accuracy: 1)
-    XCTAssertGreaterThanOrEqual(openingReply.frame.minX, 0)
+    XCTAssertEqual(openingReply.frame.minX, openingLeadingEdge, accuracy: 1)
     finishTestReply(in: app)
     XCTAssertTrue(error.waitForExistence(timeout: 10))
     XCTAssertEqual(input.value as? String, "Retry this")
+    XCTAssertEqual(openingReply.frame.minX, openingLeadingEdge, accuracy: 1)
     XCTAssertFalse(app.descendants(matching: .any)["player-dialogue"].exists)
     XCTAssertTrue(send.isEnabled)
   }
@@ -119,6 +183,12 @@ final class LaunchTests: XCTestCase {
     let app = XCUIApplication()
     app.launchArguments.append("-ui-test-long-reply")
     app.launch()
+
+    let opening = app.descendants(matching: .any).matching(identifier: "scene-narration")
+      .firstMatch
+    XCTAssertTrue(opening.waitForExistence(timeout: 6))
+    let initialContentTop = opening.frame.minY
+    let player = app.descendants(matching: .any)["player-dialogue"]
 
     let input = app.descendants(matching: .any)["conversation-input"]
     input.tap()
@@ -130,19 +200,17 @@ final class LaunchTests: XCTestCase {
     let reply = replies.matching(NSPredicate(format: "label CONTAINS %@", "The storm is still"))
       .firstMatch
     XCTAssertTrue(reply.waitForExistence(timeout: 6))
-    let conversation = app.scrollViews["conversation-history"]
     let visibleStart = XCTNSPredicateExpectation(
       predicate: NSPredicate { _, _ in
-        let viewport = conversation.frame
-        let frame = reply.frame
-        return frame.height > viewport.height
-          && frame.minY >= viewport.minY - 2
-          && frame.minY < viewport.minY + 150
+        let playerFrame = player.frame
+        let replyTop = reply.frame.minY
+        return abs(playerFrame.minY - initialContentTop) < 24
+          && replyTop >= playerFrame.maxY
+          && replyTop - playerFrame.maxY < 48
       }, object: nil)
     XCTAssertEqual(
       XCTWaiter.wait(for: [visibleStart], timeout: 6), .completed,
-      "Reply: " + String(describing: reply.frame) + ", viewport: "
-        + String(describing: conversation.frame))
+      "Reply: \(reply.frame), player: \(player.frame), initial content top: \(initialContentTop)")
   }
 
   @MainActor
